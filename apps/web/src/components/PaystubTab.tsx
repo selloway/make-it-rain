@@ -164,7 +164,7 @@ export default function PaystubTab({
   return (
     <div>
       <div className="card">
-        <p className="section-label">Reconcile a paycheck</p>
+        <p className="section-label">Paycheck Analyzer</p>
         <p className="small muted" style={{ marginTop: 0 }}>
           Upload a paycheck and line it up against the trips you saved for the month it pays for.
         </p>

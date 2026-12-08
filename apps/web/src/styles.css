@@ -298,7 +298,7 @@ a {
   padding: 4px;
   gap: 2px;
   margin-bottom: 28px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .tab {
@@ -307,9 +307,10 @@ a {
   background: transparent;
   color: var(--ink-soft);
   font: inherit;
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 11px 12px;
+  padding: 9px 2px;
+  letter-spacing: -0.01em;
   border-radius: var(--r-pill);
   cursor: pointer;
   white-space: nowrap;
@@ -509,7 +510,7 @@ select.input {
 .chips {
   display: flex;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .chip {
