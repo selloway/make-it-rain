@@ -412,15 +412,15 @@ async function insertTrip(
   );
   if (existing.rows.length > 0) {
     const { rows } = await pool.query(
-      `UPDATE trips SET base_tfp = $4, mpr_top_up_tfp = $5, sits = $6,
-         boardings = $7, tafb_minutes = $8, premium_multiplier = $9,
-         premium_base_tfp = $10, a_pay_tfp = $11, intl_tfp = $12,
-         reserve_flown_tfp = $13, block_delay_minutes = $14,
-         ground_delay_minutes = $15, stranded_minutes = $16,
-         total_cents = $17, lines = $18::jsonb, details = COALESCE($19::jsonb, details), updated_at = now()
-       WHERE id = $20
+      `UPDATE trips SET base_tfp = $1, mpr_top_up_tfp = $2, sits = $3,
+         boardings = $4, tafb_minutes = $5, premium_multiplier = $6,
+         premium_base_tfp = $7, a_pay_tfp = $8, intl_tfp = $9,
+         reserve_flown_tfp = $10, block_delay_minutes = $11,
+         ground_delay_minutes = $12, stranded_minutes = $13,
+         total_cents = $14, lines = $15::jsonb, details = COALESCE($16::jsonb, details), updated_at = now()
+       WHERE id = $17
        RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
-      [...values, existing.rows[0].id],
+      [...values.slice(3), existing.rows[0].id],
     );
     return { ...toTripRecord(rows[0]), updated: true };
   }
@@ -1181,5 +1181,5 @@ export function apiErrorHandler(
     return;
   }
   console.error('API error:', err);
-  res.status(500).json({ error: 'Something went wrong.', debug: String((err as Error)?.message ?? err).slice(0, 300) });
+  res.status(500).json({ error: 'Something went wrong.' });
 }
