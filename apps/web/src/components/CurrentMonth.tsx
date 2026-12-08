@@ -342,8 +342,12 @@ export default function CurrentMonth(props: CurrentMonthProps) {
     setSaveError(null);
     try {
       const ensured = await api.ensureMonth(bidMonth, rate, month?.netPct ?? profile.netPct);
-      await api.addTrip(ensured.id, formToTripInput(form, rate));
-      setSavedNote(`Trip ${form.tripNumber || ''} saved to ${bidMonthLabel(bidMonth)}.`);
+      const saved = await api.addTrip(ensured.id, formToTripInput(form, rate));
+      setSavedNote(
+        saved.updated
+          ? `Trip ${form.tripNumber || ''} updated in ${bidMonthLabel(bidMonth)} — replaced the earlier copy, no duplicate.`
+          : `Trip ${form.tripNumber || ''} saved to ${bidMonthLabel(bidMonth)}.`,
+      );
       setForm(null);
       setParsed(null);
       pickFiles(null);
@@ -839,6 +843,14 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             <div className="notice notice-error mt-16">
               <p>{saveError}</p>
             </div>
+          ) : null}
+          {month?.trips.some(
+            (t) => t.tripNumber === form.tripNumber && t.tripDate === form.tripDate,
+          ) ? (
+            <p className="small muted mt-16">
+              Trip {form.tripNumber} is already saved in {bidMonthLabel(bidMonth)} — saving
+              updates it with these figures instead of adding a duplicate.
+            </p>
           ) : null}
           <div className="mt-16" style={{ display: 'flex', gap: 10 }}>
             <button className="btn btn-accent" disabled={saving || rate <= 0 || !priced} onClick={() => void saveTrip()}>

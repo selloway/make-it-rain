@@ -342,8 +342,49 @@ async function insertTrip(
   monthId: string,
   rate: number,
   input: ParsedTripInput,
-): Promise<TripRecord> {
+): Promise<TripRecord & { updated: boolean }> {
   const { totalCents, lines } = priceTrip(input, rate);
+  const values = [
+    monthId,
+    input.tripNumber,
+    input.tripDate,
+    input.baseTfp,
+    input.mprTopUpTfp,
+    input.sits,
+    input.boardings,
+    input.tafbMinutes,
+    input.premiumMultiplier,
+    input.premiumBaseTfp,
+    input.aPayTfp,
+    input.intlTfp,
+    input.reserveFlownTfp,
+    input.blockDelayMinutes,
+    input.groundDelayMinutes,
+    input.strandedMinutes,
+    totalCents,
+    JSON.stringify(lines),
+  ];
+  // Re-uploading a trip (e.g. after it completes and delay pay lands)
+  // updates the saved copy instead of duplicating it. Same trip number
+  // on the same start date in the same month = same trip.
+  const existing = await pool.query(
+    'SELECT id FROM trips WHERE month_id = $1 AND trip_number = $2 AND trip_date = $3',
+    [monthId, input.tripNumber, input.tripDate],
+  );
+  if (existing.rows.length > 0) {
+    const { rows } = await pool.query(
+      `UPDATE trips SET base_tfp = $4, mpr_top_up_tfp = $5, sits = $6,
+         boardings = $7, tafb_minutes = $8, premium_multiplier = $9,
+         premium_base_tfp = $10, a_pay_tfp = $11, intl_tfp = $12,
+         reserve_flown_tfp = $13, block_delay_minutes = $14,
+         ground_delay_minutes = $15, stranded_minutes = $16,
+         total_cents = $17, lines = $18, updated_at = now()
+       WHERE id = $19
+       RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
+      [...values, existing.rows[0].id],
+    );
+    return { ...toTripRecord(rows[0]), updated: true };
+  }
   const { rows } = await pool.query(
     `INSERT INTO trips (month_id, trip_number, trip_date, base_tfp, mpr_top_up_tfp,
        sits, boardings, tafb_minutes, premium_multiplier, premium_base_tfp,
@@ -351,28 +392,9 @@ async function insertTrip(
        ground_delay_minutes, stranded_minutes, total_cents, lines)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
      RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
-    [
-      monthId,
-      input.tripNumber,
-      input.tripDate,
-      input.baseTfp,
-      input.mprTopUpTfp,
-      input.sits,
-      input.boardings,
-      input.tafbMinutes,
-      input.premiumMultiplier,
-      input.premiumBaseTfp,
-      input.aPayTfp,
-      input.intlTfp,
-      input.reserveFlownTfp,
-      input.blockDelayMinutes,
-      input.groundDelayMinutes,
-      input.strandedMinutes,
-      totalCents,
-      JSON.stringify(lines),
-    ],
+    values,
   );
-  return toTripRecord(rows[0]);
+  return { ...toTripRecord(rows[0]), updated: false };
 }
 
 // ------------------------------------------------------------------ router

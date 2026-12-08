@@ -57,6 +57,8 @@ export interface TripRecord {
   strandedMinutes: number;
   totalCents: number;
   lines: PayLine[];
+  /** True when the save updated an existing copy of the same trip. */
+  updated?: boolean;
 }
 
 export interface CreditRecord {
