@@ -36,10 +36,9 @@ describe('Trip 30030 — Nov 2–3, 2026 (spec worked example)', () => {
     // ETD +0:25 on AS 408 with an on-time inbound → 25 min ground-delay
     // estimate (Rainmaker actually paid 24 min; the warning says check).
     expect(parsed.groundDelayMinutes).toBe(25);
-    // Warnings: assumed year + ground-delay estimate.
-    expect(parsed.warnings).toHaveLength(2);
-    expect(parsed.warnings[0]).toMatch(/year is not printed/);
-    expect(parsed.warnings[1]).toMatch(/Ground delay 25 mins is estimated/);
+    // Only warning: the ground-delay estimate.
+    expect(parsed.warnings).toHaveLength(1);
+    expect(parsed.warnings[0]).toMatch(/Ground delay 25 mins is estimated/);
     // Legs: AS 75, AS 355, AS 423 (DH), AS 408.
     expect(parsed.legs.map((l) => l.flight)).toEqual(['AS 75', 'AS 355', 'AS 423', 'AS 408']);
     const dh = parsed.legs.find((l) => l.flight === 'AS 423')!;
@@ -214,9 +213,9 @@ describe('Two screenshots, one trip — merge (Dec 8, 2026)', () => {
     expect(parsed.boardings).toBe(2);
     expect(parsed.tafbMinutes).toBe(30 * 60 + 24);
     // The Crew Access premium-base warning is resolved by Trip Details.
-    // Neither fixture prints a year, so one assumed-year warning remains.
+    // No warnings remain on the merged parse.
     expect(parsed.warnings.join(' ')).not.toMatch(/premium base cannot be derived/);
-    expect(parsed.warnings.filter((w) => /year is not printed/.test(w))).toHaveLength(1);
+    expect(parsed.warnings).toHaveLength(0);
     const result = calculateTripPay({ ...parsed, rate: RATE_NOV_2026 });
     expect(result.total).toBe(1004.5);
   });

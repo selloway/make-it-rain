@@ -116,15 +116,11 @@ function assemble(parts: TripParts): ParsedTrip {
   };
 }
 
-/** Year printed anywhere in the text, else the current year (flagged). */
-function pickYear(text: string, warnings: string[]): { year: number; assumed: boolean } {
+/** Year printed anywhere in the text, else the current year. */
+function pickYear(text: string): { year: number; assumed: boolean } {
   const match = text.match(/\b(20\d{2})\b/);
   if (match) return { year: Number(match[1]), assumed: false };
-  const year = new Date().getFullYear();
-  warnings.push(
-    `Trip year is not printed on this screenshot — assumed ${year}. Check the trip date.`,
-  );
-  return { year, assumed: true };
+  return { year: new Date().getFullYear(), assumed: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -145,7 +141,7 @@ interface F1Block {
 function parseFormat1(text: string): ParsedTrip {
   const derivation: string[] = [];
   const warnings: string[] = [];
-  const { year } = pickYear(text, warnings);
+  const { year } = pickYear(text);
 
   // Header range + leg/layover ranges, in order. The first range is the
   // trip header; every later range starts a leg or layover block.
@@ -517,7 +513,7 @@ interface F2Leg extends ParsedLeg {
 function parseFormat2(text: string): ParsedTrip {
   const derivation: string[] = [];
   const warnings: string[] = [];
-  const { year } = pickYear(text, warnings);
+  const { year } = pickYear(text);
 
   const tripMatch = text.match(/Trip\s*[iI]d:\s*(\d{4,6})/);
   if (!tripMatch) {
@@ -891,7 +887,6 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
     /premium base cannot be derived/i,
     /A-pay needs the roster page/i,
     /counts as a sit here — confirm against the roster/i,
-    /Trip year is not printed/i,
   ];
   for (const w of crew.warnings) {
     if (resolved.some((re) => re.test(w))) continue;
