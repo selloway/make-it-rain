@@ -155,18 +155,19 @@ function parseFormat1(text: string): ParsedTrip {
     throw new Error('Could not read this trip screenshot: no date/time range found.');
   }
 
-  // The expanded trip's header block is the one carrying CR/TFP. A
-  // roster screenshot can show other items above (FWP, another trip)
-  // and the next trip's header below — anchor on the expanded trip,
-  // not simply the first range on screen.
-  let headerIdx = 0;
-  for (let i = 0; i < ranges.length; i++) {
-    const blockEnd = i + 1 < ranges.length ? ranges[i + 1].index : text.length;
-    if (/CR\s*\/\s*TFP/i.test(text.slice(ranges[i].index, blockEnd))) {
-      headerIdx = i;
-      break;
-    }
-  }
+  // The expanded trip's header block carries "Trip" + its number, and
+  // usually CR/TFP. A roster screenshot can show other items above
+  // (FWP, another trip) and the next trip's header below — anchor on
+  // the expanded trip, not simply the first range on screen. CR/TFP
+  // is small gray text and OCR often loses it entirely, so it only
+  // breaks ties between trip headers.
+  const blockText = (i: number) =>
+    text.slice(ranges[i].index, i + 1 < ranges.length ? ranges[i + 1].index : text.length);
+  const tripHeaders = ranges
+    .map((_, i) => i)
+    .filter((i) => /Trip[^0-9]{0,40}?\d{4,6}/.test(blockText(i)));
+  let headerIdx = tripHeaders.find((i) => /CR\s*\/\s*TFP/i.test(blockText(i)));
+  if (headerIdx === undefined) headerIdx = tripHeaders[0] ?? 0;
 
   const header = ranges[headerIdx].match;
   const startMonth = MONTHS[header[1].toLowerCase()];
@@ -196,14 +197,27 @@ function parseFormat1(text: string): ParsedTrip {
   const tripNumber = tripMatch[1];
 
   const headlineMatch = headerText.match(/CR\s*\/\s*TFP\s*([0-9OolI$Ss,]+\.?[0-9OolI$Ss]*)/i);
-  if (!headlineMatch) {
-    throw new Error('Could not read this trip screenshot: headline CR/TFP not found.');
-  }
-  const headlineTfp = cleanNumber(headlineMatch[1]);
+  let headlineTfp = headlineMatch ? cleanNumber(headlineMatch[1]) : null;
   if (headlineTfp === null) {
-    throw new Error('Could not read this trip screenshot: headline CR/TFP does not parse.');
+    // CR/TFP label lost to OCR (small gray text): the value still sits
+    // just before the FAR block time. Recover it, but flag it — a
+    // misread digit here is silent money.
+    const bare = headerText.match(/(\d{1,2}\.\d)\s+(?:FAR\s+block\s+time\s+)?\d{1,2}:\d{2}\s*h?/i);
+    if (bare) {
+      headlineTfp = Number(bare[1]);
+      warnings.push(
+        `CR/TFP read as ${headlineTfp} without its label — check that number against the screenshot before saving.`,
+      );
+    }
   }
-  derivation.push(`Headline CR/TFP ${headlineTfp} as printed (includes sit + boarding TFP).`);
+  if (headlineTfp === null) {
+    headlineTfp = 0;
+    warnings.push(
+      'Could not read the CR/TFP headline from this screenshot — type the base TFP from the screenshot into the form below (headline minus sit and boarding TFP), or add the Trip Details page.',
+    );
+  } else {
+    derivation.push(`Headline CR/TFP ${headlineTfp} as printed (includes sit + boarding TFP).`);
+  }
 
   // Header Pos: "FD ANC GEG" — two-letter position + home + layover station.
   const posMatch = headerText.match(/\b([A-Z]{2})\s+[A-Z]{3}\s+[A-Z]{3}\b/);
@@ -302,7 +316,7 @@ function parseFormat1(text: string): ParsedTrip {
   const boardings = legs.filter((l) => !l.isDeadhead).length;
   const boardingTfp = roundTfp(boardings * 0.5);
   const sitTfp = roundTfp(sits * 1.0);
-  const baseTfp = roundTfp(headlineTfp - sitTfp - boardingTfp);
+  const baseTfp = headlineTfp > 0 ? roundTfp(headlineTfp - sitTfp - boardingTfp) : 0;
 
   const working = legs.filter((l) => !l.isDeadhead).map((l) => l.flight);
   const deadheads = legs.filter((l) => l.isDeadhead).map((l) => l.flight);
@@ -314,7 +328,9 @@ function parseFormat1(text: string): ParsedTrip {
   );
   derivation.push(...sitNotes.map((n) => `Sit check: ${n}.`));
   derivation.push(
-    `Base TFP = ${headlineTfp} − ${sitTfp} (sit) − ${boardingTfp} (boarding) = ${baseTfp}.`,
+    headlineTfp > 0
+      ? `Base TFP = ${headlineTfp} − ${sitTfp} (sit) − ${boardingTfp} (boarding) = ${baseTfp}.`
+      : `Base TFP unknown until the CR/TFP headline is entered (sit ${sitTfp} + boarding ${boardingTfp} come off it).`,
   );
   derivation.push(
     'MPR top-up: not shown on the app view — assumed 0. If a duty-period minimum applied, use the roster page.',
@@ -454,7 +470,17 @@ function parseF1Leg(
     const dh = body.match(/\b(FDHNN|FDH[A-Z]*|DH[A-Z]{2,})\b/);
     if (dh) flight = dh[1];
   }
-  if (!flight) return null;
+  if (!flight) {
+    // Flight code mangled by OCR (e.g. "AS 55" → "ASIES") but the block
+    // still shows a route and a Pos column: it is a flight leg, and
+    // boardings/sits depend on counting it.
+    if (/\b[A-Z]{3}\s*-\s*[A-Z]{3}\b/.test(body) && /\bPos\b/.test(body)) {
+      const prefix = body.match(/\b(AS|QX)[A-Z]{2,}\b/);
+      flight = prefix ? `${prefix[1]} (unread)` : 'Flight (unread)';
+    } else {
+      return null;
+    }
+  }
 
   const route = body.match(/\b([A-Z]{3})\s*-\s*([A-Z]{3})\b/);
   const from = route ? route[1] : '';
@@ -474,6 +500,12 @@ function parseF1Leg(
       }
       if (/^\d/.test(token)) break;
     }
+  }
+  if (!pos) {
+    // OCR glues the position to the route ("ANC - FAI|DH E75",
+    // "SCC|FB 73W"). A standalone FA/FB/FC/FD/DH token is the Pos.
+    const glued = body.match(/(?:^|[\s|])(FA|FB|FC|FD|DH)(?=[\s|]|$)/);
+    if (glued) pos = glued[1];
   }
   // Block time: the H:MMh token, only when the block shows the "Block"
   // column. FDHNN "0d 1:41h" is a segment duration, not block time;

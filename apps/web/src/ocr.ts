@@ -25,10 +25,35 @@ async function readImageBlob(blob: Blob, onProgress?: OcrProgress): Promise<stri
   });
   try {
     onProgress?.('Reading text…', 0);
-    const { data } = await worker.recognize(blob);
+    const { data } = await worker.recognize(await upscale(blob));
     return data.text ?? '';
   } finally {
     await worker.terminate();
+  }
+}
+
+/**
+ * Phone screenshots are ~1290px wide; the small gray labels (CR/TFP,
+ * ETD badges) read far better at 2x. Upscale anything under 2000px.
+ */
+async function upscale(blob: Blob): Promise<Blob> {
+  try {
+    const bitmap = await createImageBitmap(blob);
+    if (bitmap.width >= 2000) return blob;
+    const scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width * scale;
+    canvas.height = bitmap.height * scale;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return blob;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve) =>
+      canvas.toBlob((b) => resolve(b ?? blob), 'image/png'),
+    );
+  } catch {
+    return blob;
   }
 }
 

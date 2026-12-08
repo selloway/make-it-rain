@@ -195,10 +195,11 @@ describe('parseTripText errors', () => {
     expect(() => parseTripText('hello world')).toThrow(/no date\/time range/);
   });
 
-  it('throws a readable error when the headline CR/TFP is missing', () => {
-    expect(() =>
-      parseTripText('Nov 02 05:45 - Nov 03 23:02 (2d)\nTrip\n30030\n'),
-    ).toThrow(/headline CR\/TFP/);
+  it('parses with a prompt when the headline CR/TFP is unreadable', () => {
+    const parsed = parseTripText('Nov 02 05:45 - Nov 03 23:02 (2d)\nTrip\n30030\n');
+    expect(parsed.tripNumber).toBe('30030');
+    expect(parsed.headlineTfp).toBe(0);
+    expect(parsed.warnings.join(' ')).toMatch(/Could not read the CR\/TFP headline/);
   });
 });
 
@@ -284,5 +285,57 @@ FC ANC SEA
     expect(parsed.boardings).toBe(3);
     expect(parsed.legs.map((l) => l.flight)).toEqual(['AS 55', 'AS 55', 'QX 2302', 'AS 216']);
     expect(calculateTripPay({ ...parsed, rate: RATE_NOV_2026 }).total).toBe(620.05);
+  });
+});
+
+describe('Real dark-mode OCR, Trip 40033 roster screenshot (Dec 8, 2026)', () => {
+  // Verbatim Tesseract output on Sera's screenshot (phone redacted):
+  // CR/TFP label lost ("(1225)"), "AS 55" → "ASIES", Pos glued to routes.
+  const ocr = `Dec 09 08:07 - Dec 12 11:59
+&® FWP Stn Vv
+75:52h ANC
+Dec 16 04:46 - Dec 17 06:46 (2d)
+a Trip Pos Stn Layovers
+A
+40033 |FB ANC FAI =N
+14:11 <>
+(1225) 5:03h
+DIVES Trade Offers
+Start early end early! Just one tiny leg on 2nd day.
+Dec 16 05:46 - Dec 16 07:39
+&@ AS 55 Pos AC Block Vv
+ANC - SCC|FB 73W 1:53h
+Dec 16 08:23 - Dec 16 10:12
+&@ ASIES Pos AC Block Vv
+SCC - ANC|FB 73W 1:49h
+Dec 16 12:55 - Dec 16 13:59
+iY QX 2302 |Pos AC Vv
+ANC - FAI|DH E75
+Dec 16 14:14 - Dec 17 04:25
+= FAI - Westmark Fairbanks Hotel Vv
+14:11h
+Dec 17 05:10 - Dec 17 06:31
+Ea) AS 216 Pos AC Block Vv
+FAI - ANC|FB 73W 1:21h
+Dec 19 15:12 - Dec 20 14:59 (2d)
+- Trip Pos Stn Layovers
+v
+40339 |FC ANC SEA 123
+12:01h LO)`;
+
+  it('finds the trip, legs, deadhead, and boardings; headline prompts', () => {
+    const parsed = parseTripText(ocr);
+    expect(parsed.tripNumber).toBe('40033');
+    expect(parsed.tripDate).toBe('2026-12-16');
+    expect(parsed.boardings).toBe(3);
+    expect(parsed.legs.filter((l) => l.isDeadhead)).toHaveLength(1);
+    expect(parsed.headlineTfp).toBe(0);
+    expect(parsed.warnings.join(' ')).toMatch(/Could not read the CR\/TFP headline/);
+  });
+
+  it('recovers a bare headline value before the FAR block time, flagged', () => {
+    const parsed = parseTripText(ocr.replace('(1225) 5:03h', '12.6 5:03'));
+    expect(parsed.headlineTfp).toBe(12.6);
+    expect(parsed.warnings.join(' ')).toMatch(/without its label/);
   });
 });
