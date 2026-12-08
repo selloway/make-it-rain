@@ -381,11 +381,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
 
       {/* Upload */}
       <div className="section">
-        <p className="section-label">Add a trip</p>
-        <p className="small muted">
-          Crew Access for a normal trip. Trip Details page if it has a premium (1.5x, 2x) or a
-          surface deadhead — premium pay needs the per-leg credits only that page shows.
-        </p>
+        <p className="section-label">Trip screenshot — Crew Access or Trip Details page</p>
         <div
           className="dropzone"
           onClick={() => fileRef.current?.click()}
