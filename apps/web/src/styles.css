@@ -1122,3 +1122,27 @@ details.ref h4 {
   color: #fff;
   font-size: 22px;
 }
+
+.why-dropdown {
+  margin-top: 28px;
+}
+
+.why-dropdown > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 12px 4px;
+  list-style: none;
+}
+
+.why-dropdown > summary::-webkit-details-marker {
+  display: none;
+}
+
+.why-dropdown > summary::after {
+  content: ' ▸';
+  color: var(--muted);
+}
+
+.why-dropdown[open] > summary::after {
+  content: ' ▾';
+}

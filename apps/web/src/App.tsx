@@ -14,7 +14,7 @@ import History from './components/History';
 import PaystubTab from './components/PaystubTab';
 import { api, bidMonthOf, getToken, type MonthState, type Profile, type TripInput } from './api';
 
-type Tab = 'current' | 'compare' | 'history' | 'contract' | 'paystub';
+type Tab = 'current' | 'compare' | 'history' | 'paystub';
 
 const DEFAULT_PROFILE: Profile = {
   seniorityStep: null,
@@ -137,9 +137,6 @@ export default function App() {
         <button className={`tab${tab === 'compare' ? ' active' : ''}`} onClick={() => setTab('compare')}>
           Compare
         </button>
-        <button className={`tab${tab === 'contract' ? ' active' : ''}`} onClick={() => setTab('contract')}>
-          Contract
-        </button>
         <button className={`tab${tab === 'history' ? ' active' : ''}`} onClick={() => setTab('history')}>
           History
         </button>
@@ -159,6 +156,12 @@ export default function App() {
           onTripLoaded={handleTripLoaded}
         />
       ) : null}
+      {tab === 'current' ? (
+        <details className="why-dropdown">
+          <summary>Why?</summary>
+          <Contract trip={contractTrip} rate={contractRate} />
+        </details>
+      ) : null}
       {tab === 'compare' ? (
         <Compare profile={profile} months={months} onRefresh={refresh} />
       ) : null}
@@ -170,7 +173,6 @@ export default function App() {
           }}
         />
       ) : null}
-      {tab === 'contract' ? <Contract trip={contractTrip} rate={contractRate} /> : null}
       {tab === 'paystub' ? (
         <PaystubTab
           months={months}
