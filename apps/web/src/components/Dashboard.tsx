@@ -6,7 +6,7 @@
  * delay totals, and year-to-date across saved months.
  */
 import { useMemo } from 'react';
-import { fmtCents, type MonthState } from '../api';
+import { fmtCents, fmtDate, type MonthState } from '../api';
 
 function monthLabel(bidMonth: string): string {
   const [y, m] = bidMonth.split('-').map(Number);
@@ -155,7 +155,7 @@ export default function Dashboard({
                 <span>
                   Trip {trip.tripNumber}
                   {trip.premiumMultiplier > 1 ? ` · ${trip.premiumMultiplier}x` : ''}
-                  <span className="small muted"> · {trip.tripDate}</span>
+                  <span className="small muted"> · {fmtDate(trip.tripDate)}</span>
                 </span>
                 <strong>{fmtCents(trip.totalCents)}</strong>
               </div>

@@ -305,3 +305,9 @@ export function fmtMinutes(minutes: number): string {
   const m = Math.round(minutes % 60);
   return `${h}:${m < 10 ? '0' : ''}${m}`;
 }
+
+/** '2026-12-19' → '12/19' */
+export function fmtDate(iso: string): string {
+  const m = iso.match(/^\d{4}-(\d{2})-(\d{2})$/);
+  return m ? `${m[1]}/${m[2]}` : iso;
+}

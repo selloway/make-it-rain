@@ -141,7 +141,7 @@ export default function App() {
           Add a Trip
         </button>
         <button className={`tab${tab === 'compare' ? ' active' : ''}`} onClick={() => setTab('compare')}>
-          Compare
+          Trip Scout
         </button>
         <button className={`tab${tab === 'history' ? ' active' : ''}`} onClick={() => setTab('history')}>
           History

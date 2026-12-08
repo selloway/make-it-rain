@@ -14,7 +14,7 @@ import {
   api,
   bidMonthLabel,
   bidMonthOf,
-  fmtCents,
+  fmtCents, fmtDate,
   fmtMinutes,
   type MonthState,
   type Profile,
@@ -986,7 +986,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
               <div>
                 <div className="t-num">Trip {t.tripNumber}</div>
                 <div className="t-meta">
-                  {t.tripDate} · {t.baseTfp + t.sits + t.boardings * 0.5} TFP
+                  {fmtDate(t.tripDate)} · {t.baseTfp + t.sits + t.boardings * 0.5} TFP
                   {t.premiumMultiplier > 1 ? ` · ${t.premiumMultiplier}x` : ''}
                 </div>
               </div>

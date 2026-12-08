@@ -11,7 +11,7 @@ import { useMemo, useRef, useState } from 'react';
 import { calculateTripPay, getStepRate, stepForDate } from '@make-it-rain/pay-engine';
 import { mergeParsedTrips, parseTripText, type ParsedTrip } from '@make-it-rain/parser';
 import { readFile } from '../ocr';
-import { api, fmtCents, type MonthState, type Profile } from '../api';
+import { api, fmtCents, fmtDate, type MonthState, type Profile } from '../api';
 
 type SortKey = 'perAway' | 'total' | 'perDuty' | 'tfpPerDay';
 
@@ -148,7 +148,7 @@ export default function Compare({
   return (
     <div>
       <p className="section-label" style={{ marginBottom: 2, textAlign: 'center' }}>
-        Trip compare —
+        Trip scout —
       </p>
       <p className="section-label" style={{ textAlign: 'center' }}>
         Crew Access and/or Trip Details page
@@ -227,7 +227,7 @@ export default function Compare({
                 <strong>{fmtCents(Math.round(c.total * 100))}</strong>
               </div>
               <p className="small muted" style={{ margin: '4px 0 0' }}>
-                {c.trip.tripDate}
+                {fmtDate(c.trip.tripDate)}
                 {c.trip.tripDays ? ` · ${c.trip.tripDays} day${c.trip.tripDays > 1 ? 's' : ''}` : ''}
                 {c.trip.layovers.length > 0 ? ` · layover ${c.trip.layovers.join(', ')}` : ''}
                 {` · ${c.trip.headlineTfp} TFP`}
