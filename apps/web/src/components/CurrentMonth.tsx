@@ -479,11 +479,13 @@ export default function CurrentMonth(props: CurrentMonthProps) {
               value={month?.netPct ?? profile.netPct}
               onChange={(e) => void changeNetPct(Number(e.target.value))}
             >
-              {[50, 55, 60, 65, 70, 75, 80].map((p) => (
-                <option key={p} value={p}>
-                  {p}%
-                </option>
-              ))}
+              {[...new Set([50, 55, 60, 65, 70, 75, 80, month?.netPct ?? profile.netPct])]
+                .sort((a, b) => a - b)
+                .map((p) => (
+                  <option key={p} value={p}>
+                    {p}%
+                  </option>
+                ))}
             </select>
           </div>
         </div>

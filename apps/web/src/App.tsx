@@ -164,7 +164,15 @@ export default function App() {
         />
       ) : null}
       {tab === 'contract' ? <Contract trip={contractTrip} rate={contractRate} /> : null}
-      {tab === 'paystub' ? <PaystubTab months={months} /> : null}
+      {tab === 'paystub' ? (
+        <PaystubTab
+          months={months}
+          profile={profile}
+          bidMonth={bidMonth}
+          onProfileChange={setProfile}
+          onRefresh={refresh}
+        />
+      ) : null}
     </div>
   );
 }

@@ -19,13 +19,26 @@ import {
   type MonthState,
   type PaystubLine,
   type PaystubRecord,
+  type Profile,
 } from '../api';
 
 function toParserLine(l: PaystubLine): ParserPaystubLine {
   return { description: l.description, rate: l.rate, hours: l.hours, amountCents: l.amountCents };
 }
 
-export default function PaystubTab({ months }: { months: MonthState[] }) {
+export default function PaystubTab({
+  months,
+  profile,
+  bidMonth,
+  onProfileChange,
+  onRefresh,
+}: {
+  months: MonthState[];
+  profile: Profile;
+  bidMonth: string;
+  onProfileChange: (p: Profile) => void;
+  onRefresh: () => Promise<void>;
+}) {
   const [file, setFile] = useState<File | null>(null);
   const [ocrStatus, setOcrStatus] = useState<string | null>(null);
   const [ocrProgress, setOcrProgress] = useState(0);
@@ -39,6 +52,8 @@ export default function PaystubTab({ months }: { months: MonthState[] }) {
   const [saved, setSaved] = useState<PaystubRecord[]>([]);
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [netPctOffer, setNetPctOffer] = useState<number | null>(null);
+  const [netPctNote, setNetPctNote] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const loadSaved = async () => {
@@ -103,6 +118,14 @@ export default function PaystubTab({ months }: { months: MonthState[] }) {
       setTotalNetCents(parsed.totalNetCents);
       setStubRate(parsed.rate);
       setOcrStatus(null);
+      // Offer the stub's actual take-home % for future estimates.
+      setNetPctNote(null);
+      if (parsed.totalGrossCents && parsed.totalNetCents && parsed.totalGrossCents > 0) {
+        const pct = Math.round((parsed.totalNetCents / parsed.totalGrossCents) * 100);
+        setNetPctOffer(pct > 0 && pct < 100 && pct !== profile.netPct ? pct : null);
+      } else {
+        setNetPctOffer(null);
+      }
       if (parsed.lines.length === 0) {
         setOcrError('No pay lines were found in this file. Check the image is clear, or enter the lines by hand below.');
       }
@@ -110,6 +133,17 @@ export default function PaystubTab({ months }: { months: MonthState[] }) {
       setOcrStatus(null);
       setOcrError(err instanceof Error ? err.message : 'Could not read this paystub.');
     }
+  }
+
+  async function applyNetPct(pct: number) {
+    const next = { ...profile, netPct: pct, netPctMode: 'custom' as const };
+    onProfileChange(next);
+    await api.saveProfile(next);
+    const current = months.find((m) => m.bidMonth === bidMonth);
+    if (current) await api.ensureMonth(bidMonth, current.rate, pct);
+    setNetPctOffer(null);
+    setNetPctNote(`Take-home set to ${pct}% for future estimates.`);
+    await onRefresh();
   }
 
   function setLine(i: number, patch: Partial<PaystubLine>) {
@@ -177,6 +211,29 @@ export default function PaystubTab({ months }: { months: MonthState[] }) {
             Read paystub
           </button>
         </div>
+
+        {netPctOffer !== null && totalGrossCents && totalNetCents ? (
+          <div className="notice notice-info mt-16">
+            <p>
+              This stub's take-home was {fmtCents(totalNetCents)} of {fmtCents(totalGrossCents)}{' '}
+              gross — <strong>{netPctOffer}%</strong>. You're estimating at {profile.netPct}%.
+              Use {netPctOffer}% for future estimates?
+            </p>
+            <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+              <button className="btn btn-accent btn-small" onClick={() => void applyNetPct(netPctOffer)}>
+                Use {netPctOffer}%
+              </button>
+              <button className="btn btn-ghost btn-small" onClick={() => setNetPctOffer(null)}>
+                No thanks
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {netPctNote ? (
+          <div className="notice notice-info mt-16">
+            <p>{netPctNote}</p>
+          </div>
+        ) : null}
 
         <div className="field-row mt-24">
           <div className="field">
