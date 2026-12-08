@@ -114,7 +114,7 @@ describe('Trip 011397 — Nov 23–24, 2026, 2x, declined deadheads (spec)', () 
       expect(leg.blockMinutes).toBeNull();
     }
     expect(parsed.warnings.join(' ')).toMatch(/premium base cannot be derived/);
-    expect(parsed.warnings.join(' ')).toMatch(/roster page/);
+    expect(parsed.warnings.join(' ')).toMatch(/Trip Details page/);
   });
 
   it('derives premiumBase 8.9 from format 2 (DPM top-up 2.2)', () => {
