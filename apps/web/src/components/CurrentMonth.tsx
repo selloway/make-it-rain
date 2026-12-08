@@ -382,6 +382,10 @@ export default function CurrentMonth(props: CurrentMonthProps) {
       {/* Upload */}
       <div className="section">
         <p className="section-label">Add a trip</p>
+        <p className="small muted">
+          Crew Access for a normal trip. Trip Details page if it has a premium (1.5x, 2x) or a
+          surface deadhead — premium pay needs the per-leg credits only that page shows.
+        </p>
         <div
           className="dropzone"
           onClick={() => fileRef.current?.click()}
@@ -433,7 +437,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           </button>
         </div>
         <p className="small muted mt-8">
-          Screenshots are read on your device. Only the pay figures are saved — never names.
+          Screenshots are read on your device. Only the pay figures are saved.
         </p>
       </div>
 
