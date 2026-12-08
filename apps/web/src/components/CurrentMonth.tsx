@@ -396,7 +396,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
       next.customRate ??
       (next.seniorityStep
         ? getStepRate(
-            stepForDate(next.seniorityStep, next.anniversaryDate, today, `${bidMonth}-01`),
+            stepForDate(next.seniorityStep, profile.anniversaryDate, today, `${bidMonth}-01`),
             `${bidMonth}-01`,
           )
         : 0);
