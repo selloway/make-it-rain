@@ -172,6 +172,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
   const [ocrProgress, setOcrProgress] = useState(0);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [ocrText, setOcrText] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [parsed, setParsed] = useState<ParsedTrip | null>(null);
   const [form, setForm] = useState<TripForm | null>(null);
   const [saving, setSaving] = useState(false);
@@ -414,6 +415,19 @@ export default function CurrentMonth(props: CurrentMonthProps) {
 
   return (
     <div>
+      {previewUrl ? (
+        <div
+          className="lightbox"
+          role="dialog"
+          aria-label="Screenshot preview"
+          onClick={() => setPreviewUrl(null)}
+        >
+          <img src={previewUrl} alt="Uploaded screenshot" />
+          <span className="lightbox-close" aria-hidden="true">
+            ✕
+          </span>
+        </div>
+      ) : null}
       {/* Month-to-date pay summary — front and center */}
       <div className="card hero">
         <div className="hero-top">
@@ -558,7 +572,16 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           <ul className="file-list">
             {items.map((item, i) => (
               <li key={`${item.file.name}|${item.file.size}|${item.file.lastModified}`}>
-                {item.url ? <img src={item.url} alt="" className="file-thumb" /> : null}
+                {item.url ? (
+                  <button
+                    type="button"
+                    className="file-thumb-btn"
+                    aria-label={`View ${item.file.name}`}
+                    onClick={() => setPreviewUrl(item.url)}
+                  >
+                    <img src={item.url} alt="" className="file-thumb" />
+                  </button>
+                ) : null}
                 <span className="file-name">{item.file.name}</span>
                 <button
                   type="button"
