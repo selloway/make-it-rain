@@ -353,23 +353,10 @@ function parseFormat1(text: string): ParsedTrip {
     derivation.push('A-pay: no leg in the A position (Pos FA) — $0.');
   }
 
-  // Sit before a deadhead leg is unconfirmed (spec, Trip 40033): the
-  // ground time counts under the plain §21.T reading, but flag it.
-  // Only pairs inside one duty period count — ground across a layover
-  // (e.g. Trip 30030's 2:34 across the GEG overnight) is not a sit.
-  for (const group of dutyGroups) {
-    for (let i = 1; i < group.length; i++) {
-      const prev = group[i - 1];
-      const next = group[i];
-      if (!next.leg.isDeadhead || prev.endAbs === null || next.startAbs === null) continue;
-      const ground = next.startAbs - prev.endAbs;
-      if (ground > 120) {
-        warnings.push(
-          `Ground ${fmtMinutes(ground)} before the ${next.leg.flight} deadhead leg counts as a sit here — confirm against the roster; whether ground time before a deadhead pays a sit is unconfirmed.`,
-        );
-      }
-    }
-  }
+  // Ground over 2:00 before a deadhead leg pays a sit like any other
+  // sit (confirmed by Sera, Dec 8, 2026 — Trip 40033's 2:43 before
+  // QX 2302). Only pairs inside one duty period count; ground across
+  // a layover is not a sit. flushDuty already counts it — no warning.
 
   let premiumBaseTfp: number | undefined;
   if (premiumMultiplier > 1) {

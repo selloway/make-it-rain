@@ -171,11 +171,11 @@ describe('Trip 40033 — Dec 16–17, 2026, DH leg (spec)', () => {
     const dh = parsed.legs.find((l) => l.flight === 'QX 2302')!;
     expect(dh.isDeadhead).toBe(true);
     expect(dh.pos).toBe('DH');
-    // 2:43 ground before the DH leg counts as a sit under the plain §21.T
-    // reading — flagged for the user to confirm against the roster.
+    // 2:43 ground before the DH leg is a sit (confirmed by Sera,
+    // Dec 8, 2026) — counted, no disclaimer.
     expect(parsed.sits).toBe(1);
     expect(parsed.baseTfp).toBe(10.0);
-    expect(parsed.warnings.join(' ')).toMatch(/before the QX 2302 deadhead leg/);
+    expect(parsed.warnings.join(' ')).not.toMatch(/deadhead leg/);
   });
 
   it('prices to $620.05 at $43.78', () => {
