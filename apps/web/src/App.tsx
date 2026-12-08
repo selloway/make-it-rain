@@ -7,13 +7,14 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Auth from './components/Auth';
+import Compare from './components/Compare';
 import Contract from './components/Contract';
 import CurrentMonth from './components/CurrentMonth';
 import History from './components/History';
 import PaystubTab from './components/PaystubTab';
 import { api, bidMonthOf, getToken, type MonthState, type Profile, type TripInput } from './api';
 
-type Tab = 'current' | 'history' | 'contract' | 'paystub';
+type Tab = 'current' | 'compare' | 'history' | 'contract' | 'paystub';
 
 const DEFAULT_PROFILE: Profile = {
   seniorityStep: null,
@@ -133,6 +134,9 @@ export default function App() {
         <button className={`tab${tab === 'current' ? ' active' : ''}`} onClick={() => setTab('current')}>
           Add a Trip
         </button>
+        <button className={`tab${tab === 'compare' ? ' active' : ''}`} onClick={() => setTab('compare')}>
+          Compare
+        </button>
         <button className={`tab${tab === 'contract' ? ' active' : ''}`} onClick={() => setTab('contract')}>
           Contract
         </button>
@@ -154,6 +158,9 @@ export default function App() {
           onRefresh={refresh}
           onTripLoaded={handleTripLoaded}
         />
+      ) : null}
+      {tab === 'compare' ? (
+        <Compare profile={profile} months={months} onRefresh={refresh} />
       ) : null}
       {tab === 'history' ? (
         <History

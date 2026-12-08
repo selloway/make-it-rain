@@ -35,6 +35,12 @@ export interface ParsedTrip extends TripInput {
   sitTfp: number;
   /** Derived boarding TFP (boardings × 0.5). */
   boardingTfp: number;
+  /** Total duty time in minutes, when derivable (Trip Compare). */
+  dutyMinutes: number | null;
+  /** Calendar days the trip spans, when known. */
+  tripDays: number | null;
+  /** Layover stations, when printed. */
+  layovers: string[];
   /** Human-readable "how we got here" lines, shown for user correction. */
   derivation: string[];
   /** Things the user must check. */

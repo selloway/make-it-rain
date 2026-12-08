@@ -1,0 +1,282 @@
+/**
+ * Make It Rain — Trip Compare.
+ *
+ * Drop in screenshots of open trips you're eyeing; each is read on the
+ * device and priced at your rate, then ranked by efficiency — pay per
+ * hour away from base first, because a shorter trip at slightly less
+ * money usually wins. Nothing is saved unless you add a trip to its
+ * month.
+ */
+import { useMemo, useRef, useState } from 'react';
+import { calculateTripPay, getStepRate } from '@make-it-rain/pay-engine';
+import { mergeParsedTrips, parseTripText, type ParsedTrip } from '@make-it-rain/parser';
+import { readFile } from '../ocr';
+import { api, fmtCents, type MonthState, type Profile } from '../api';
+
+type SortKey = 'perAway' | 'total' | 'perDuty' | 'tfpPerDay';
+
+interface Candidate {
+  key: string;
+  trip: ParsedTrip;
+  rate: number;
+  total: number;
+  perAway: number;
+  perDuty: number | null;
+  tfpPerDay: number | null;
+  added: string | null;
+}
+
+function fmtHours(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h}:${String(m).padStart(2, '0')}` : `${h}:00`;
+}
+
+export default function Compare({
+  profile,
+  months,
+  onRefresh,
+}: {
+  profile: Profile;
+  months: MonthState[];
+  onRefresh: () => Promise<void>;
+}) {
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [status, setStatus] = useState<string | null>(null);
+  const [sort, setSort] = useState<SortKey>('perAway');
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const rateFor = (tripDate: string) =>
+    profile.customRate ??
+    (profile.seniorityStep ? getStepRate(profile.seniorityStep, tripDate) : 0);
+
+  function toCandidate(trip: ParsedTrip): Candidate {
+    const rate = rateFor(trip.tripDate);
+    const total = rate > 0 ? calculateTripPay({ ...trip, rate }).total : 0;
+    return {
+      key: `${trip.tripNumber}-${trip.tripDate}`,
+      trip,
+      rate,
+      total,
+      perAway: trip.tafbMinutes > 0 ? total / (trip.tafbMinutes / 60) : 0,
+      perDuty:
+        trip.dutyMinutes && trip.dutyMinutes > 0 ? total / (trip.dutyMinutes / 60) : null,
+      tfpPerDay:
+        trip.tripDays && trip.tripDays > 0 ? trip.headlineTfp / trip.tripDays : null,
+      added: null,
+    };
+  }
+
+  async function addFiles(files: FileList | File[]) {
+    const list = Array.from(files);
+    if (list.length === 0) return;
+    const newErrors: string[] = [];
+    let next = [...candidates];
+    for (let i = 0; i < list.length; i++) {
+      setStatus(`Reading ${i + 1} of ${list.length}…`);
+      try {
+        const text = await readFile(list[i]);
+        const parsed = parseTripText(text);
+        const key = `${parsed.tripNumber}-${parsed.tripDate}`;
+        const existing = next.find((c) => c.key === key);
+        if (existing) {
+          // Same trip, second page: merge for accuracy.
+          try {
+            const merged = mergeParsedTrips(existing.trip, parsed);
+            next = next.map((c) => (c.key === key ? toCandidate(merged) : c));
+          } catch {
+            if (parsed.headlineTfp > existing.trip.headlineTfp) {
+              next = next.map((c) => (c.key === key ? toCandidate(parsed) : c));
+            }
+          }
+        } else {
+          next = [...next, toCandidate(parsed)];
+        }
+      } catch (err) {
+        newErrors.push(
+          `${list[i].name}: ${err instanceof Error ? err.message : 'could not read this screenshot.'}`,
+        );
+      }
+      setCandidates(next);
+    }
+    setErrors((prev) => [...prev, ...newErrors]);
+    setStatus(null);
+  }
+
+  const ranked = useMemo(() => {
+    const value = (c: Candidate) =>
+      sort === 'total'
+        ? c.total
+        : sort === 'perDuty'
+          ? (c.perDuty ?? -1)
+          : sort === 'tfpPerDay'
+            ? (c.tfpPerDay ?? -1)
+            : c.perAway;
+    return [...candidates].sort((a, b) => value(b) - value(a));
+  }, [candidates, sort]);
+
+  async function addToMonth(c: Candidate) {
+    const bidMonth = c.trip.tripDate.slice(0, 7);
+    const existing = months.find((m) => m.bidMonth === bidMonth);
+    const month = existing ?? (await api.ensureMonth(bidMonth, c.rate, profile.netPct));
+    const saved = await api.addTrip(month.id, c.trip);
+    setCandidates((prev) =>
+      prev.map((x) =>
+        x.key === c.key
+          ? { ...x, added: saved.updated ? 'Updated in its month' : 'Added to its month' }
+          : x,
+      ),
+    );
+    await onRefresh();
+  }
+
+  return (
+    <div>
+      <p className="section-label" style={{ marginBottom: 2, textAlign: 'center' }}>
+        Trip compare —
+      </p>
+      <p className="section-label" style={{ textAlign: 'center' }}>
+        Crew Access and/or Trip Details page
+      </p>
+      <div
+        className="dropzone"
+        onClick={() => fileRef.current?.click()}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          void addFiles(e.dataTransfer.files);
+        }}
+      >
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*,.pdf"
+          multiple
+          hidden
+          onChange={(e) => {
+            if (e.target.files) void addFiles(e.target.files);
+            e.target.value = '';
+          }}
+        />
+        <p className="dz-title">
+          {candidates.length > 0 ? 'Add more trips' : 'Drop open-trip screenshots here'}
+        </p>
+        <p className="dz-sub">
+          or tap to choose. One screenshot per trip — add both pages of a trip for accuracy.
+        </p>
+      </div>
+
+      {status ? <p className="small muted mt-16">{status}</p> : null}
+      {errors.map((e) => (
+        <div className="notice notice-error mt-16" key={e}>
+          <p>{e}</p>
+        </div>
+      ))}
+
+      {candidates.length > 0 ? (
+        <>
+          <div className="field-row mt-24" style={{ alignItems: 'center' }}>
+            <label className="field">
+              <span>Rank by</span>
+              <select
+                className="input"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortKey)}
+              >
+                <option value="perAway">Pay per hour away</option>
+                <option value="total">Total pay</option>
+                <option value="perDuty">Pay per duty hour</option>
+                <option value="tfpPerDay">TFP per day</option>
+              </select>
+            </label>
+            <button
+              className="btn btn-ghost btn-small"
+              onClick={() => {
+                setCandidates([]);
+                setErrors([]);
+              }}
+            >
+              Clear all
+            </button>
+          </div>
+
+          {ranked.map((c, i) => (
+            <div className="card mt-16" key={c.key}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                <strong>
+                  #{i + 1} · Trip {c.trip.tripNumber}
+                  {c.trip.premiumMultiplier && c.trip.premiumMultiplier > 1
+                    ? ` · ${c.trip.premiumMultiplier}x`
+                    : ''}
+                </strong>
+                <strong>{fmtCents(Math.round(c.total * 100))}</strong>
+              </div>
+              <p className="small muted" style={{ margin: '4px 0 0' }}>
+                {c.trip.tripDate}
+                {c.trip.tripDays ? ` · ${c.trip.tripDays} day${c.trip.tripDays > 1 ? 's' : ''}` : ''}
+                {c.trip.layovers.length > 0 ? ` · layover ${c.trip.layovers.join(', ')}` : ''}
+                {` · ${c.trip.headlineTfp} TFP`}
+              </p>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
+                  gap: 10,
+                  marginTop: 12,
+                }}
+              >
+                <div>
+                  <div className="small muted">Per hour away</div>
+                  <strong>${c.perAway.toFixed(2)}</strong>
+                  <div className="small muted">{fmtHours(c.trip.tafbMinutes)} away</div>
+                </div>
+                <div>
+                  <div className="small muted">Per duty hour</div>
+                  <strong>{c.perDuty !== null ? `$${c.perDuty.toFixed(2)}` : '—'}</strong>
+                  <div className="small muted">
+                    {c.trip.dutyMinutes ? `${fmtHours(c.trip.dutyMinutes)} duty` : ''}
+                  </div>
+                </div>
+                <div>
+                  <div className="small muted">TFP per day</div>
+                  <strong>{c.tfpPerDay !== null ? c.tfpPerDay.toFixed(1) : '—'}</strong>
+                </div>
+                <div>
+                  <div className="small muted">Sits / boardings</div>
+                  <strong>
+                    {c.trip.sits} / {c.trip.boardings}
+                  </strong>
+                </div>
+              </div>
+              {c.trip.warnings.length > 0 ? (
+                <p className="small" style={{ marginTop: 10 }}>
+                  {c.trip.warnings[0]}
+                </p>
+              ) : null}
+              <div style={{ display: 'flex', gap: 10, marginTop: 12, alignItems: 'center' }}>
+                <button
+                  className="btn btn-accent btn-small"
+                  disabled={c.added !== null || c.rate === 0}
+                  onClick={() => void addToMonth(c)}
+                >
+                  {c.added ?? 'Add to month'}
+                </button>
+                <button
+                  className="btn btn-ghost btn-small"
+                  onClick={() => setCandidates((prev) => prev.filter((x) => x.key !== c.key))}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ))}
+          <p className="small muted mt-16">
+            Priced at your rate. Duty time is first departure to last arrival each day — report
+            time isn't printed on Crew Access.
+          </p>
+        </>
+      ) : null}
+    </div>
+  );
+}

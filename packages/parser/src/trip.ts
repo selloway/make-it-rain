@@ -85,6 +85,9 @@ interface TripParts {
   aPayTfp: number;
   /** Estimated from ETD badges (format 1); 0 when none qualify. */
   groundDelayMinutes: number;
+  dutyMinutes: number | null;
+  tripDays: number | null;
+  layovers: string[];
   legs: ParsedLeg[];
   derivation: string[];
   warnings: string[];
@@ -111,6 +114,9 @@ function assemble(parts: TripParts): ParsedTrip {
     headlineTfp: parts.headlineTfp,
     sitTfp: parts.sitTfp,
     boardingTfp: parts.boardingTfp,
+    dutyMinutes: parts.dutyMinutes,
+    tripDays: parts.tripDays,
+    layovers: parts.layovers,
     derivation: parts.derivation,
     warnings: parts.warnings,
   };
@@ -300,11 +306,14 @@ function parseFormat1(text: string): ParsedTrip {
     dutyLegs = [];
   };
 
+  const layovers: string[] = [];
   for (const block of blocks) {
     const parsed = parseF1Leg(block, headerPos);
     if (!parsed) {
       // No flight code in the block: a layover (hotel) row ends the duty
       // period. The long layover ground time is never a sit.
+      const hotel = block.body.match(/\b([A-Z]{3})\s*-\s*[A-Z]/);
+      if (hotel) layovers.push(hotel[1]);
       flushDuty();
       continue;
     }
@@ -312,6 +321,17 @@ function parseFormat1(text: string): ParsedTrip {
     dutyLegs.push(parsed);
   }
   flushDuty();
+
+  // Duty time: first departure to last arrival within each duty period
+  // (check-in/report time is not printed on Crew Access).
+  let dutyMinutes: number | null = null;
+  for (const group of dutyGroups) {
+    const first = group[0];
+    const last = group[group.length - 1];
+    if (first.startAbs === null || last.endAbs === null) continue;
+    dutyMinutes = (dutyMinutes ?? 0) + (last.endAbs - first.startAbs);
+  }
+  const tripDays = Math.floor(endAbs / 1440) - Math.floor(startAbs / 1440) + 1;
 
   const boardings = legs.filter((l) => !l.isDeadhead).length;
   const boardingTfp = roundTfp(boardings * 0.5);
@@ -417,6 +437,9 @@ function parseFormat1(text: string): ParsedTrip {
     premiumBaseTfp,
     aPayTfp,
     groundDelayMinutes,
+    dutyMinutes,
+    tripDays,
+    layovers,
     legs,
     derivation,
     warnings,
@@ -741,6 +764,15 @@ function parseFormat2(text: string): ParsedTrip {
     // The roster prints no ETD badges; delay comes from Crew Access
     // (merged) or manual entry.
     groundDelayMinutes: 0,
+    dutyMinutes: (() => {
+      const d = text.match(/\bDuty\s+(\d{1,2}):(\d{2})\b/);
+      return d ? Number(d[1]) * 60 + Number(d[2]) : null;
+    })(),
+    tripDays: (() => {
+      const d = text.match(/Trip Days\s+(\d{1,2})\b/i);
+      return d ? Number(d[1]) : null;
+    })(),
+    layovers: [],
     legs,
     derivation,
     warnings,
@@ -934,6 +966,9 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
     premiumMultiplier,
     aPayTfp,
     groundDelayMinutes,
+    dutyMinutes: details.dutyMinutes ?? crew.dutyMinutes,
+    tripDays: details.tripDays ?? crew.tripDays,
+    layovers: details.layovers.length > 0 ? details.layovers : crew.layovers,
     legs,
     derivation,
     warnings,
