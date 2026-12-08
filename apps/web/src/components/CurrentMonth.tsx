@@ -452,7 +452,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             onChange={(e) => e.target.value && onBidMonthChange(e.target.value)}
           />
         </div>
-        <details className="settings-dropdown" open={rate === 0}>
+        <details className="settings-dropdown" key={rate === 0 ? 'unset' : 'set'} open={rate === 0}>
           <summary>
             Pay settings
             {rate > 0 ? (
