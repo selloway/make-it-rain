@@ -207,13 +207,14 @@ function Reference({ open, onToggle }: { open: boolean; onToggle: () => void }) 
         ))}
         <h4>Pay scale (§21.A.1, per TFP)</h4>
         <p>
-          Step rates rise with seniority and step up 3% on Mar 2, 2026 and Mar 2, 2027. Year 1 starts at $32.00,
-          Year 5 at $42.50, Year 14 at $74.25 (2025 rates). Your rate is picked from this scale in Current Month.
+          Step rates rise with seniority (you start at Step 1) and step up 3% on Mar 2, 2026 and Mar 2, 2027.
+          Step 1 starts at $32.00, Step 5 at $42.50, Step 14 at $74.25 (2025 rates). Your rate is picked from
+          this scale in Current Month.
         </p>
         <table className="lines">
           <thead>
             <tr>
-              <th>Year</th>
+              <th>Step</th>
               <th className="num">Mar 2025</th>
               <th className="num">Mar 2026</th>
               <th className="num">Mar 2027</th>

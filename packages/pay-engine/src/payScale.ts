@@ -41,7 +41,7 @@ export const PAY_SCALE_DATES: PayScaleDate[] = ['2025-03-02', '2026-03-02', '202
  */
 export function getStepRate(seniorityYear: number, date: string): number {
   if (!Number.isInteger(seniorityYear) || seniorityYear < 1 || seniorityYear > 14) {
-    throw new Error(`Invalid seniority year ${seniorityYear}: the §21.A.1 scale has 14 steps (1–14).`);
+    throw new Error(`Invalid step ${seniorityYear}: the §21.A.1 scale has 14 steps (1–14).`);
   }
   let effective: PayScaleDate | undefined;
   for (const d of PAY_SCALE_DATES) {

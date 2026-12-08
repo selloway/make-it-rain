@@ -846,7 +846,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
               <option value="">Pick your step…</option>
               {Array.from({ length: 14 }, (_, i) => i + 1).map((s) => (
                 <option key={s} value={s}>
-                  Year {s} — ${getStepRate(s, `${bidMonth}-01`).toFixed(2)}
+                  Step {s} — ${getStepRate(s, `${bidMonth}-01`).toFixed(2)}
                 </option>
               ))}
               <option value="custom">Custom rate…</option>
