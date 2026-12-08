@@ -9,8 +9,8 @@ has been deployed yet.
 
 | Piece | Render type | Name |
 |---|---|---|
-| API (Express + Postgres) | Web Service (Node, starter ~$7/mo) | `make-it-rain-api` |
-| Database | PostgreSQL 16 (starter ~$6/mo) | `make-it-rain-db` |
+| API (Express + Postgres) | Web Service (Node, 0.5c-512mb, $7/mo) | `make-it-rain-api` |
+| Database | PostgreSQL 16 (0.1c-256mb, $6/mo) | `make-it-rain-db` |
 | Web UI (Vite static) | Static Site (free) | `make-it-rain-web` |
 
 Source of truth for all three: `render.yaml` in this repo.
@@ -115,7 +115,7 @@ Then sign up in the web UI and confirm a trip prices correctly
 - **Sessions** need no extra setup: auth is random 32-byte bearer
   tokens stored as SHA-256 hashes in Postgres, 30-day expiry
   (contract §2). There is no session secret to configure.
-- **Backups**: Render's starter Postgres includes daily backups;
+- **Backups**: Render's paid Postgres includes daily backups;
   confirm the retention in the dashboard when you create it.
 - **Stripe is out of scope for this deploy.** New signups get a
   `comped` subscription row (free access) until Stripe lands in a

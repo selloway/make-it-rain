@@ -1,19 +1,16 @@
-# Render deployment (Phase 2 — not live yet)
-# Domain: makeitrainpay.com (NOT purchased yet — do not buy until Sera approves
-# and supplies payment). No service here is created until Phase 2 runs `render`
-# with this file, or the dashboard is used.
+# Render deployment. Domain makeitrainpay.com is NOT purchased yet — do not
+# buy until Sera approves and supplies payment.
 #
-# Costs (ballparks from the Dec 7 hosting plan, re-check at signup):
-#   api web service  ~$7/mo  (Node, always-on)
-#   postgres         ~$6/mo
-#   static web site  $0      (Vite build)
-#   domain           ~$11.81/yr (Porkbun, makeitrainpay.com — available)
+# Costs (checked Dec 8, 2026): api web service $7/mo (0.5c-512mb, always-on),
+# postgres $6/mo (0.1c-256mb) + storage, static web site $0,
+# domain ~$11.81/yr (Porkbun). NOTE: legacy plan names like 'starter' are
+# rejected for new databases — use the spec-style plan IDs.
 
 services:
   - type: web
     name: make-it-rain-api
     runtime: node
-    plan: starter
+    plan: 0.5c-512mb
     buildCommand: npm install && npm run build:api
     startCommand: npm run start --workspace=@make-it-rain/api
     envVars:
@@ -50,5 +47,5 @@ services:
 
 databases:
   - name: make-it-rain-db
-    plan: starter
+    plan: 0.1c-256mb
     postgresMajorVersion: "16"
