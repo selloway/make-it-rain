@@ -32,6 +32,7 @@ export default function App() {
   const [bidMonth, setBidMonth] = useState(bidMonthOf(new Date()));
   const [tab, setTab] = useState<Tab>('dashboard');
   const [contractTrip, setContractTrip] = useState<TripInput | null>(null);
+  const [historyFocus, setHistoryFocus] = useState<string | null>(null);
   const [contractRate, setContractRate] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const contractKeyRef = useRef('');
@@ -155,6 +156,11 @@ export default function App() {
           bidMonth={bidMonth}
           onBidMonthChange={setBidMonth}
           onAddTrip={() => setTab('current')}
+          onOpenHistory={(m) => {
+            setBidMonth(m);
+            setHistoryFocus(m);
+            setTab('history');
+          }}
         />
       ) : null}
       {tab === 'current' ? (
@@ -179,6 +185,8 @@ export default function App() {
       ) : null}
       {tab === 'history' ? (
         <History
+          fullMonths={months}
+          focusMonth={historyFocus}
           onOpenMonth={(m) => {
             setBidMonth(m);
             setTab('current');

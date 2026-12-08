@@ -5,9 +5,18 @@
  * open it in Add a Trip.
  */
 import { useEffect, useState } from 'react';
-import { api, bidMonthLabel, fmtCents, type MonthSummary } from '../api';
+import { api, bidMonthLabel, fmtCents, type MonthState, type MonthSummary } from '../api';
 
-export default function History({ onOpenMonth }: { onOpenMonth: (bidMonth: string) => void }) {
+export default function History({
+  onOpenMonth,
+  fullMonths,
+  focusMonth,
+}: {
+  onOpenMonth: (bidMonth: string) => void;
+  fullMonths: MonthState[];
+  focusMonth: string | null;
+}) {
+  const [expanded, setExpanded] = useState<string | null>(focusMonth);
   const [months, setMonths] = useState<MonthSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -61,7 +70,11 @@ export default function History({ onOpenMonth }: { onOpenMonth: (bidMonth: strin
     <div className="card">
       <p className="section-label">Saved months</p>
       {months.map((m) => (
-        <div key={m.id} className="trip-row" onClick={() => onOpenMonth(m.bidMonth)}>
+        <div key={m.id}>
+        <div
+          className="trip-row"
+          onClick={() => setExpanded(expanded === m.bidMonth ? null : m.bidMonth)}
+        >
           <div>
             <div className="t-num">{bidMonthLabel(m.bidMonth)}</div>
             <div className="t-meta">
@@ -82,6 +95,40 @@ export default function History({ onOpenMonth }: { onOpenMonth: (bidMonth: strin
               Delete
             </button>
           </div>
+        </div>
+        {expanded === m.bidMonth ? (
+          <div style={{ padding: '4px 0 14px' }}>
+            {(fullMonths.find((f) => f.bidMonth === m.bidMonth)?.trips ?? [])
+              .slice()
+              .sort((a, b) => a.tripDate.localeCompare(b.tripDate))
+              .map((trip) => (
+                <div
+                  key={trip.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '6px 0',
+                    borderBottom: '1px solid var(--border)',
+                  }}
+                >
+                  <span>
+                    Trip {trip.tripNumber}
+                    {trip.premiumMultiplier > 1 ? ` · ${trip.premiumMultiplier}x` : ''}
+                    <span className="small muted"> · {trip.tripDate}</span>
+                  </span>
+                  <strong>{fmtCents(trip.totalCents)}</strong>
+                </div>
+              ))}
+            <button
+              className="btn btn-ghost btn-small"
+              style={{ marginTop: 10 }}
+              onClick={() => onOpenMonth(m.bidMonth)}
+            >
+              Open in Add a Trip
+            </button>
+          </div>
+        ) : null}
         </div>
       ))}
     </div>

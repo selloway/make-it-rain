@@ -35,11 +35,13 @@ export default function Dashboard({
   bidMonth,
   onBidMonthChange,
   onAddTrip,
+  onOpenHistory,
 }: {
   months: MonthState[];
   bidMonth: string;
   onBidMonthChange: (m: string) => void;
   onAddTrip: () => void;
+  onOpenHistory: (m: string) => void;
 }) {
   const month = months.find((m) => m.bidMonth === bidMonth);
   const t = totals(month);
@@ -190,7 +192,7 @@ export default function Dashboard({
                 <button
                   className="btn btn-ghost btn-small"
                   style={{ padding: 0 }}
-                  onClick={() => onBidMonthChange(m.bidMonth)}
+                  onClick={() => onOpenHistory(m.bidMonth)}
                 >
                   {monthLabel(m.bidMonth)}
                 </button>
