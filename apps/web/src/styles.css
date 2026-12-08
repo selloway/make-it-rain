@@ -952,6 +952,19 @@ details.ref h4 {
   font-size: var(--fs-body);
 }
 
+.recovery-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  padding: 16px 8px;
+  margin: 0 0 16px;
+  border: 1px dashed var(--border, #d8d2c4);
+  border-radius: 12px;
+  user-select: all;
+}
+
 .link-btn {
   background: none;
   border: none;

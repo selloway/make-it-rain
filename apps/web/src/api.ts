@@ -163,9 +163,16 @@ async function request<T>(
   return data as T;
 }
 
+export interface AuthResult {
+  token: string;
+  username: string;
+  /** Present when a recovery code was just issued; shown once. */
+  recoveryCode?: string;
+}
+
 export const api = {
-  async signup(username: string, password: string): Promise<{ token: string; username: string }> {
-    const out = await request<{ token: string; username: string }>('/auth/signup', {
+  async signup(username: string, password: string): Promise<AuthResult> {
+    const out = await request<AuthResult>('/auth/signup', {
       method: 'POST',
       body: { username, password },
       auth: false,
@@ -173,10 +180,23 @@ export const api = {
     setToken(out.token);
     return out;
   },
-  async signin(username: string, password: string): Promise<{ token: string; username: string }> {
-    const out = await request<{ token: string; username: string }>('/auth/signin', {
+  async signin(username: string, password: string): Promise<AuthResult> {
+    const out = await request<AuthResult>('/auth/signin', {
       method: 'POST',
       body: { username, password },
+      auth: false,
+    });
+    setToken(out.token);
+    return out;
+  },
+  async resetPassword(
+    username: string,
+    recoveryCode: string,
+    newPassword: string,
+  ): Promise<AuthResult> {
+    const out = await request<AuthResult>('/auth/reset-password', {
+      method: 'POST',
+      body: { username, recoveryCode, newPassword },
       auth: false,
     });
     setToken(out.token);

@@ -16,10 +16,12 @@ import { getPool } from './db.js';
 import {
   createSession,
   deleteSession,
+  generateRecoveryCode,
   hashPassword,
   requestToken,
   requireAuth,
   verifyPassword,
+  verifyRecoveryCode,
 } from './auth.js';
 
 // ---------------------------------------------------------------- errors
@@ -393,12 +395,13 @@ export function createApiRouter(): Router {
         throw badRequest('Password must be at least 8 characters.');
       }
       const passwordHash = await hashPassword(password);
+      const recovery = generateRecoveryCode();
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
         const { rows } = await client.query(
-          'INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id, username',
-          [username, passwordHash],
+          'INSERT INTO users (username, password_hash, recovery_code_hash) VALUES ($1, $2, $3) RETURNING id, username',
+          [username, passwordHash, recovery.hash],
         );
         const userId = rows[0].id as string;
         // New accounts are comped (Sera's rule: owner + friends-code users).
@@ -409,7 +412,12 @@ export function createApiRouter(): Router {
         );
         await client.query('COMMIT');
         const token = await createSession(pool, userId);
-        res.status(201).json({ token, username: rows[0].username as string });
+        // The recovery code is shown once, here; only its hash is stored.
+        res.status(201).json({
+          token,
+          username: rows[0].username as string,
+          recoveryCode: recovery.code,
+        });
       } catch (err) {
         await client.query('ROLLBACK');
         if ((err as { code?: string }).code === '23505') {
@@ -430,7 +438,7 @@ export function createApiRouter(): Router {
       const password = req.body.password;
       if (typeof password !== 'string') throw badRequest('Password is required.');
       const { rows } = await pool.query(
-        'SELECT id, username, password_hash FROM users WHERE username = $1',
+        'SELECT id, username, password_hash, recovery_code_hash FROM users WHERE username = $1',
         [username],
       );
       const user = rows[0] as QueryResultRow | undefined;
@@ -438,7 +446,61 @@ export function createApiRouter(): Router {
         throw new ApiError(401, 'Incorrect username or password.');
       }
       const token = await createSession(pool, user.id as string);
-      res.json({ token, username: user.username as string });
+      // Accounts created before recovery codes existed get one issued
+      // on their next sign-in, shown once in the response.
+      let recoveryCode: string | undefined;
+      if (!user.recovery_code_hash) {
+        const recovery = generateRecoveryCode();
+        await pool.query('UPDATE users SET recovery_code_hash = $1 WHERE id = $2', [
+          recovery.hash,
+          user.id as string,
+        ]);
+        recoveryCode = recovery.code;
+      }
+      res.json({ token, username: user.username as string, recoveryCode });
+    }),
+  );
+
+  router.post(
+    '/auth/reset-password',
+    wrap(async (req, res) => {
+      if (!isRecord(req.body)) throw badRequest('Body must be a JSON object.');
+      const username = asNonEmptyString(req.body.username, 'username');
+      const recoveryCode = req.body.recoveryCode;
+      if (typeof recoveryCode !== 'string' || recoveryCode.trim().length === 0) {
+        throw badRequest('Recovery code is required.');
+      }
+      const newPassword = req.body.newPassword;
+      if (typeof newPassword !== 'string' || newPassword.length < 8) {
+        throw badRequest('Password must be at least 8 characters.');
+      }
+      const { rows } = await pool.query(
+        'SELECT id, username, recovery_code_hash FROM users WHERE username = $1',
+        [username],
+      );
+      const user = rows[0] as QueryResultRow | undefined;
+      // Generic error: don't reveal whether the username exists.
+      if (
+        !user ||
+        !user.recovery_code_hash ||
+        !verifyRecoveryCode(recoveryCode, user.recovery_code_hash as string)
+      ) {
+        throw new ApiError(401, 'Incorrect username or recovery code.');
+      }
+      const passwordHash = await hashPassword(newPassword);
+      const recovery = generateRecoveryCode();
+      await pool.query(
+        'UPDATE users SET password_hash = $1, recovery_code_hash = $2 WHERE id = $3',
+        [passwordHash, recovery.hash, user.id as string],
+      );
+      // A reset signs out every existing session.
+      await pool.query('DELETE FROM sessions WHERE user_id = $1', [user.id as string]);
+      const token = await createSession(pool, user.id as string);
+      res.json({
+        token,
+        username: user.username as string,
+        recoveryCode: recovery.code,
+      });
     }),
   );
 

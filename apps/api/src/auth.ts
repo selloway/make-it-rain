@@ -129,3 +129,45 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
 export function requestToken(req: Request): string | null {
   return bearerToken(req);
 }
+
+// ---------------------------------------------------------- recovery codes
+//
+// Shown once at signup (and rotated after every password reset). Stored
+// as a SHA-256 hash of the normalized code; the code itself has ~79
+// bits of entropy, so a fast hash is fine (same reasoning as sessions).
+
+const RECOVERY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I/L/O/0/1
+const RECOVERY_GROUPS = 4;
+const RECOVERY_GROUP_LEN = 4;
+
+/** Generate a recovery code like `K7QX-9MDP-4RTA-8WZE` plus its hash. */
+export function generateRecoveryCode(): { code: string; hash: string } {
+  const total = RECOVERY_GROUPS * RECOVERY_GROUP_LEN;
+  const chars: string[] = [];
+  // Rejection sampling so every character is equally likely.
+  const limit = 256 - (256 % RECOVERY_ALPHABET.length);
+  while (chars.length < total) {
+    for (const b of randomBytes(total)) {
+      if (b < limit && chars.length < total) chars.push(RECOVERY_ALPHABET[b % RECOVERY_ALPHABET.length]);
+    }
+  }
+  const groups: string[] = [];
+  for (let i = 0; i < RECOVERY_GROUPS; i++) {
+    groups.push(chars.slice(i * RECOVERY_GROUP_LEN, (i + 1) * RECOVERY_GROUP_LEN).join(''));
+  }
+  const code = groups.join('-');
+  return { code, hash: hashRecoveryCode(code) };
+}
+
+/** Normalize user input (case/dashes/spaces don't matter) and hash it. */
+export function hashRecoveryCode(input: string): string {
+  const normalized = input.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return createHash('sha256').update(normalized, 'utf8').digest('hex');
+}
+
+export function verifyRecoveryCode(input: string, storedHash: string): boolean {
+  const candidate = Buffer.from(hashRecoveryCode(input), 'hex');
+  const expected = Buffer.from(storedHash, 'hex');
+  if (candidate.length !== expected.length) return false;
+  return timingSafeEqual(candidate, expected);
+}
