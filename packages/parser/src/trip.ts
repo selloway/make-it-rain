@@ -361,7 +361,7 @@ function parseFormat1(text: string): ParsedTrip {
       : `Base TFP unknown until the CR/TFP headline is entered (sit ${sitTfp} + boarding ${boardingTfp} come off it).`,
   );
   derivation.push(
-    'MPR top-up: not shown on Crew Access — assumed 0. Add the Trip Details page if a duty-period minimum applied.',
+    'Guarantee top-up: not shown on Crew Access — assumed 0. Add the Trip Details page if a pay minimum applied.',
   );
 
   // A-pay: Pos == "FA". Per-leg TFP is not printed on the app view, so
@@ -389,7 +389,7 @@ function parseFormat1(text: string): ParsedTrip {
   let premiumBaseTfp: number | undefined;
   if (premiumMultiplier > 1) {
     warnings.push(
-      `${premiumMultiplier}x premium flagged, but the premium base cannot be derived from Crew Access — the Trip Details page is needed: premium never prices an MPR top-up (§21.U). Premium base left unset; the priced total will be too high until it is set.`,
+      `${premiumMultiplier}x premium flagged, but the premium base cannot be derived from Crew Access — the Trip Details page is needed: premium never multiplies a guarantee top-up. Premium base left unset; the priced total will be too high until it is set.`,
     );
   }
 
