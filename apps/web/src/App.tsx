@@ -114,18 +114,20 @@ export default function App() {
       <header className="app-header">
         <div className="brand">
           <img src="/logo.webp" alt="Make It Rain logo" className="logo-mark" />
-          <h1 className="app-title">
-            Make It <span className="rain">Rain</span>
-          </h1>
+          <div>
+            <h1 className="app-title">
+              Make It <span className="rain">Rain</span>
+            </h1>
+            <p className="app-sub">Alaska FA pay, screenshot to paycheck.</p>
+          </div>
         </div>
         <span className="account">
-          Signed in as {username}
+          {username}
           <button type="button" onClick={() => void handleSignOut()}>
             Sign out
           </button>
         </span>
       </header>
-      <p className="app-sub">Alaska Airlines flight attendant pay, from screenshot to paycheck.</p>
 
       {loadError ? (
         <div className="notice notice-error">

@@ -89,10 +89,10 @@ a {
 
 .app-header {
   display: flex;
-  align-items: baseline;
-  justify-content: flex-start;
-  gap: 10px;
-  margin-bottom: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
 }
 
 .app-title {
@@ -110,6 +110,10 @@ a {
   font-size: var(--fs-small);
   color: var(--muted);
   white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
 }
 
 .account button {
@@ -118,13 +122,13 @@ a {
   color: var(--accent);
   font: inherit;
   cursor: pointer;
-  padding: 0 0 0 6px;
+  padding: 0;
 }
 
 .app-sub {
   color: var(--muted);
   font-size: var(--fs-small);
-  margin: 0 0 24px;
+  margin: 2px 0 0;
 }
 
 /* ---------- Brand ---------- */
