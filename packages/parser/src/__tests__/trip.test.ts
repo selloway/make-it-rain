@@ -249,3 +249,17 @@ describe('Two screenshots, one trip — merge (Dec 8, 2026)', () => {
     expect(parsed.baseTfp).toBe(10.0);
   });
 });
+
+describe('Two trips uploaded together — error, not a silent pick', () => {
+  it('rejects two Crew Access screenshots of different trips', () => {
+    expect(() => parseTripTexts([TRIP_30030_FORMAT1, TRIP_011397_FORMAT1])).toThrow(
+      /different trips \(30030 and 011397\)/,
+    );
+  });
+
+  it('rejects two Trip Details pages of different trips', () => {
+    expect(() => parseTripTexts([TRIP_30030_FORMAT2, TRIP_011397_FORMAT2])).toThrow(
+      /different trips/,
+    );
+  });
+});

@@ -752,6 +752,16 @@ export function parseTripTexts(texts: string[]): ParsedTrip {
 
   let details: ParsedTrip | null = null;
   if (detailsTexts.length > 0) {
+    // Two Trip Details pages of different trips would concatenate into
+    // garbage — reject before parsing.
+    const detailTripIds = new Set(
+      detailsTexts.flatMap((t) => [...t.matchAll(/Trip\s*[iI]d:\s*(\d{4,6})/g)].map((m) => m[1])),
+    );
+    if (detailTripIds.size > 1) {
+      throw new Error(
+        `These screenshots are for different trips (${[...detailTripIds].join(' and ')}) — upload screenshots of the same trip.`,
+      );
+    }
     // Truncate each page at "Crews on trip" before joining, so a names
     // section on page 1 cannot cut off the summary on page 2.
     const joined = detailsTexts
@@ -766,6 +776,12 @@ export function parseTripTexts(texts: string[]): ParsedTrip {
   let crew: ParsedTrip | null = null;
   if (crewTexts.length > 0) {
     const parsed = crewTexts.map((t) => parseTripText(t));
+    const crewTripNumbers = new Set(parsed.map((p) => p.tripNumber));
+    if (crewTripNumbers.size > 1) {
+      throw new Error(
+        `These screenshots are for different trips (${[...crewTripNumbers].join(' and ')}) — upload screenshots of the same trip.`,
+      );
+    }
     parsed.sort((a, b) => b.legs.length - a.legs.length);
     crew = parsed[0];
     if (parsed.length > 1) {
@@ -773,7 +789,7 @@ export function parseTripTexts(texts: string[]): ParsedTrip {
         ...crew,
         warnings: [
           ...crew.warnings,
-          'More than one Crew Access screenshot — used the one showing the most legs.',
+          'More than one Crew Access screenshot of this trip — used the one showing the most legs.',
         ],
       };
     }
