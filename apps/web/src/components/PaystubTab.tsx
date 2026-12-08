@@ -167,7 +167,6 @@ export default function PaystubTab({
         <p className="section-label">Reconcile a paystub</p>
         <p className="small muted" style={{ marginTop: 0 }}>
           Upload a paystub and line it up against the trips you saved for the month it pays for.
-          Pay lags trips by a month — an October stub usually pays for September trips.
         </p>
         <div
           className="dropzone"
