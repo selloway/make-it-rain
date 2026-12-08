@@ -11,7 +11,9 @@ services:
     name: make-it-rain-api
     runtime: node
     plan: 0.5c-512mb
-    buildCommand: npm install && npm run build:api
+    # --include=dev: NODE_ENV=production would otherwise skip typescript
+    # and @types/*, which the build needs.
+    buildCommand: npm install --include=dev && npm run build:api
     startCommand: npm run start --workspace=@make-it-rain/api
     envVars:
       - key: NODE_ENV
@@ -31,7 +33,7 @@ services:
   - type: web
     name: make-it-rain-web
     runtime: static
-    buildCommand: npm install && npm run build:web
+    buildCommand: npm install --include=dev && npm run build:web
     staticPublishPath: apps/web/dist
     envVars:
       # Baked into the web build (Vite reads it at build time). Must be
