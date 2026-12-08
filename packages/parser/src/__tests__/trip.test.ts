@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { calculateTripPay } from '@make-it-rain/pay-engine';
-import { parseTripText } from '../trip.js';
+import { parseTripText, parseTripTexts } from '../trip.js';
 import {
   TRIP_011397_FORMAT1,
   TRIP_011397_FORMAT2,
@@ -193,5 +193,51 @@ describe('parseTripText errors', () => {
     expect(() =>
       parseTripText('Nov 02 05:45 - Nov 03 23:02 (2d)\nTrip\n30030\n'),
     ).toThrow(/headline CR\/TFP/);
+  });
+});
+
+describe('Two screenshots, one trip — merge (Dec 8, 2026)', () => {
+  it('merges Trip 011397 Crew Access + Trip Details to the verified $1,004.50', () => {
+    const parsed = parseTripTexts([TRIP_011397_FORMAT1, TRIP_011397_FORMAT2]);
+    expect(parsed.tripNumber).toBe('011397');
+    expect(parsed.premiumMultiplier).toBe(2); // flag from Crew Access
+    expect(parsed.baseTfp).toBe(11.1); // subtotal from Trip Details
+    expect(parsed.mprTopUpTfp).toBe(2.2);
+    expect(parsed.premiumBaseTfp).toBe(8.9); // §21.U exclusion, from Trip Details
+    expect(parsed.boardings).toBe(2);
+    expect(parsed.tafbMinutes).toBe(30 * 60 + 24);
+    // The Crew Access premium-base warning is resolved by Trip Details.
+    // Neither fixture prints a year, so one assumed-year warning remains.
+    expect(parsed.warnings.join(' ')).not.toMatch(/premium base cannot be derived/);
+    expect(parsed.warnings.filter((w) => /year is not printed/.test(w))).toHaveLength(1);
+    const result = calculateTripPay({ ...parsed, rate: RATE_NOV_2026 });
+    expect(result.total).toBe(1004.5);
+  });
+
+  it('merges in either upload order', () => {
+    const parsed = parseTripTexts([TRIP_011397_FORMAT2, TRIP_011397_FORMAT1]);
+    expect(parsed.premiumMultiplier).toBe(2);
+    expect(parsed.premiumBaseTfp).toBe(8.9);
+    expect(calculateTripPay({ ...parsed, rate: RATE_NOV_2026 }).total).toBe(1004.5);
+  });
+
+  it('merges Trip 30030 pair to $662.84 with printed sit confirmed', () => {
+    const parsed = parseTripTexts([TRIP_30030_FORMAT1, TRIP_30030_FORMAT2]);
+    expect(parsed.baseTfp).toBe(10.0);
+    expect(parsed.sits).toBe(1);
+    expect(parsed.boardings).toBe(3);
+    expect(parsed.premiumMultiplier).toBe(1);
+    expect(calculateTripPay({ ...parsed, rate: RATE_NOV_2026 }).total).toBe(662.84);
+  });
+
+  it('rejects screenshots of different trips', () => {
+    expect(() => parseTripTexts([TRIP_30030_FORMAT1, TRIP_011397_FORMAT2])).toThrow(
+      /different trips/,
+    );
+  });
+
+  it('single screenshot still parses as before', () => {
+    const parsed = parseTripTexts([TRIP_30030_FORMAT1]);
+    expect(parsed.baseTfp).toBe(10.0);
   });
 });

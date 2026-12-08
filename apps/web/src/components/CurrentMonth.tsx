@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { calculateTripPay, getStepRate } from '@make-it-rain/pay-engine';
-import { parseTripText } from '@make-it-rain/parser';
+import { parseTripTexts } from '@make-it-rain/parser';
 import type { ParsedTrip } from '@make-it-rain/parser';
 import { readFile } from '../ocr';
 import {
@@ -166,8 +166,8 @@ export default function CurrentMonth(props: CurrentMonthProps) {
   const { profile, months, bidMonth, onBidMonthChange, onProfileChange, onRefresh, onTripLoaded } = props;
   const month = months.find((m) => m.bidMonth === bidMonth) ?? null;
 
-  const [file, setFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [ocrStatus, setOcrStatus] = useState<string | null>(null);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [ocrError, setOcrError] = useState<string | null>(null);
@@ -264,27 +264,35 @@ export default function CurrentMonth(props: CurrentMonthProps) {
     };
   }, [month]);
 
-  function pickFile(f: File | null) {
-    setFile(f);
+  function pickFiles(list: FileList | File[] | null) {
+    const next = list ? Array.from(list) : [];
+    setFiles(next);
     setParsed(null);
     setForm(null);
     setOcrError(null);
     setSavedNote(null);
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(f ? URL.createObjectURL(f) : null);
+    previewUrls.forEach((u) => URL.revokeObjectURL(u));
+    setPreviewUrls(
+      next.filter((f) => f.type.startsWith('image/')).map((f) => URL.createObjectURL(f)),
+    );
   }
 
-  async function readScreenshot() {
-    if (!file) return;
+  async function readScreenshots() {
+    if (files.length === 0) return;
     setOcrError(null);
     setOcrStatus('Loading reader…');
     setOcrProgress(0);
     try {
-      const text = await readFile(file, (status, p) => {
-        setOcrStatus(status);
-        setOcrProgress(p);
-      });
-      const result = parseTripText(text);
+      const texts: string[] = [];
+      for (let i = 0; i < files.length; i++) {
+        const label = files.length > 1 ? `Screenshot ${i + 1} of ${files.length}: ` : '';
+        const text = await readFile(files[i], (status, p) => {
+          setOcrStatus(`${label}${status}`);
+          setOcrProgress((i + p) / files.length);
+        });
+        texts.push(text);
+      }
+      const result = parseTripTexts(texts);
       setParsed(result);
       setForm(parsedToForm(result));
       setOcrStatus(null);
@@ -314,7 +322,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
       setSavedNote(`Trip ${form.tripNumber || ''} saved to ${bidMonthLabel(bidMonth)}.`);
       setForm(null);
       setParsed(null);
-      pickFile(null);
+      pickFiles(null);
       await onRefresh();
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Could not save this trip.');
@@ -381,7 +389,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
 
       {/* Upload */}
       <div className="section">
-        <p className="section-label">Trip screenshot — Crew Access or Trip Details page</p>
+        <p className="section-label">Trip screenshots — Crew Access and/or Trip Details page</p>
         <div
           className="dropzone"
           onClick={() => fileRef.current?.click()}
@@ -393,22 +401,31 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           onDrop={(e) => {
             e.preventDefault();
             e.currentTarget.classList.remove('drag');
-            const f = e.dataTransfer.files?.[0];
-            if (f) pickFile(f);
+            if (e.dataTransfer.files?.length) pickFiles(e.dataTransfer.files);
           }}
         >
           <input
             ref={fileRef}
             type="file"
-            accept="image/*"
-            onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+            accept="image/*,.pdf"
+            multiple
+            onChange={(e) => pickFiles(e.target.files)}
           />
-          <p className="dz-title">{file ? file.name : 'Drop a trip screenshot here'}</p>
-          <p className="dz-sub">or tap to choose a file. Read on your device — never uploaded.</p>
+          <p className="dz-title">
+            {files.length > 0
+              ? files.map((f) => f.name).join(' + ')
+              : 'Drop trip screenshots here'}
+          </p>
+          <p className="dz-sub">
+            or tap to choose. One screenshot works — add both pages for a premium trip. Read on
+            your device, never uploaded.
+          </p>
         </div>
-        {previewUrl ? (
+        {previewUrls.length > 0 ? (
           <div className="preview">
-            <img src={previewUrl} alt="Trip screenshot preview" />
+            {previewUrls.map((u) => (
+              <img key={u} src={u} alt="Trip screenshot preview" />
+            ))}
           </div>
         ) : null}
         {ocrStatus ? (
@@ -425,8 +442,12 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           </div>
         ) : null}
         <div className="mt-16" style={{ display: 'flex', gap: 10 }}>
-          <button className="btn btn-primary" disabled={!file || !!ocrStatus} onClick={() => void readScreenshot()}>
-            Read screenshot
+          <button
+            className="btn btn-primary"
+            disabled={files.length === 0 || !!ocrStatus}
+            onClick={() => void readScreenshots()}
+          >
+            {files.length > 1 ? 'Read screenshots' : 'Read screenshot'}
           </button>
           <button className="btn btn-ghost" onClick={startManual}>
             Enter by hand

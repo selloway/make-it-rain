@@ -662,3 +662,174 @@ function parseFormat2(text: string): ParsedTrip {
     warnings,
   });
 }
+
+// ---------------------------------------------------------------------------
+// Two screenshots, one trip (Dec 8, 2026)
+// ---------------------------------------------------------------------------
+//
+// Crew Access (format 1) prints the premium flag and per-leg positions
+// but no per-leg credits, MPR top-up, or premium base. Trip Details
+// (format 2) prints credits, MPR top-up, premium base, sit/boarding
+// totals, and the year, but no premium flag and no per-leg positions.
+// Merging the pair gets everything: flag + positions from Crew Access,
+// credits + premium base from Trip Details, and partial A-position
+// A-pay (FA legs × their printed credits) that neither page gives alone.
+
+/** Trip Details legs carry printed credits; Crew Access legs never do. */
+function isTripDetails(p: ParsedTrip): boolean {
+  return p.legs.some((l) => l.creditedTfp !== null);
+}
+
+const TRIP_DETAILS_RE = /roster trip information|trip summary|duty summary/i;
+
+/**
+ * Parse one or more screenshots of the SAME trip and merge them.
+ * Trip Details may span pages (concatenated before parsing); one Crew
+ * Access screenshot is used (the one showing the most legs, if several).
+ */
+export function parseTripTexts(texts: string[]): ParsedTrip {
+  const cleaned = texts.map((t) => t.trim()).filter((t) => t.length > 0);
+  if (cleaned.length === 0) {
+    throw new Error('Could not read this trip screenshot: no text found.');
+  }
+  if (cleaned.length === 1) return parseTripText(cleaned[0]);
+
+  const detailsTexts = cleaned.filter((t) => TRIP_DETAILS_RE.test(t));
+  const crewTexts = cleaned.filter((t) => !TRIP_DETAILS_RE.test(t));
+
+  let details: ParsedTrip | null = null;
+  if (detailsTexts.length > 0) {
+    // Truncate each page at "Crews on trip" before joining, so a names
+    // section on page 1 cannot cut off the summary on page 2.
+    const joined = detailsTexts
+      .map((t) => {
+        const cutAt = t.search(/crews on trip/i);
+        return cutAt >= 0 ? t.slice(0, cutAt) : t;
+      })
+      .join('\n');
+    details = parseTripText(joined);
+  }
+
+  let crew: ParsedTrip | null = null;
+  if (crewTexts.length > 0) {
+    const parsed = crewTexts.map((t) => parseTripText(t));
+    parsed.sort((a, b) => b.legs.length - a.legs.length);
+    crew = parsed[0];
+    if (parsed.length > 1) {
+      crew = {
+        ...crew,
+        warnings: [
+          ...crew.warnings,
+          'More than one Crew Access screenshot — used the one showing the most legs.',
+        ],
+      };
+    }
+  }
+
+  if (crew && details) return mergeParsedTrips(crew, details);
+  return (details ?? crew) as ParsedTrip;
+}
+
+/** Merge a Crew Access parse with a Trip Details parse of the same trip. */
+export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
+  const details = isTripDetails(a) ? a : b;
+  const crew = details === a ? b : a;
+
+  if (crew.tripNumber !== details.tripNumber) {
+    throw new Error(
+      `These screenshots are for different trips (${crew.tripNumber} and ${details.tripNumber}) — upload screenshots of the same trip.`,
+    );
+  }
+  if (crew.tripDate.slice(5) !== details.tripDate.slice(5)) {
+    throw new Error(
+      `These screenshots show different trip dates (${crew.tripDate} and ${details.tripDate}) — upload screenshots of the same trip.`,
+    );
+  }
+
+  const derivation: string[] = [
+    `Merged Crew Access + Trip Details for trip ${details.tripNumber}: premium flag and leg positions from Crew Access, credits and premium base from Trip Details.`,
+  ];
+  const warnings: string[] = [...details.warnings];
+
+  if (Math.abs(crew.headlineTfp - details.headlineTfp) > 0.05) {
+    warnings.push(
+      `Headline CR/TFP differs between screenshots (Crew Access ${crew.headlineTfp}, Trip Details ${details.headlineTfp}) — used the Trip Details figure. Check both.`,
+    );
+  }
+
+  // Legs: Trip Details legs (printed credits) with per-leg Pos from
+  // Crew Access, matched by flight + route.
+  const crewLegPool = [...crew.legs];
+  const legs: ParsedLeg[] = details.legs.map((leg) => {
+    const idx = crewLegPool.findIndex(
+      (l) => l.flight === leg.flight && l.from === leg.from && l.to === leg.to,
+    );
+    if (idx < 0) return leg;
+    const [match] = crewLegPool.splice(idx, 1);
+    return { ...leg, pos: match.pos, isDeadhead: match.isDeadhead };
+  });
+
+  // A-pay (§21.G): FA working legs from Crew Access positions, priced
+  // on their printed credits from Trip Details.
+  const workingLegs = legs.filter((l) => !l.isDeadhead);
+  const faLegs = workingLegs.filter((l) => l.pos === 'FA');
+  let aPayTfp = 0;
+  if (faLegs.length > 0 && faLegs.length === workingLegs.length) {
+    aPayTfp = details.baseTfp;
+    derivation.push(
+      `A-pay: trip is in the A position (Pos FA) — A-pay base ${aPayTfp} TFP × $4.00 (§21.G).`,
+    );
+  } else if (faLegs.length > 0) {
+    aPayTfp = roundTfp(faLegs.reduce((s, l) => s + (l.creditedTfp ?? 0), 0));
+    derivation.push(
+      `A-pay: ${faLegs.map((l) => l.flight).join(', ')} flown in the A position (Pos FA) — printed credits sum to ${aPayTfp} TFP × $4.00 (§21.G).`,
+    );
+  } else {
+    derivation.push('A-pay: no leg in the A position (Pos FA) — $0.');
+  }
+
+  const premiumMultiplier = Math.max(
+    crew.premiumMultiplier ?? 1,
+    details.premiumMultiplier ?? 1,
+  ) as ParsedTrip['premiumMultiplier'];
+  derivation.push(
+    `Headline CR/TFP ${details.headlineTfp} as printed on Trip Details (includes sit + boarding TFP). Base TFP = subtotal ${details.baseTfp}.`,
+  );
+  if ((details.mprTopUpTfp ?? 0) > 0) {
+    derivation.push(
+      `MPR top-up ${details.mprTopUpTfp} TFP included in base. Premium base = ${details.baseTfp} − ${details.mprTopUpTfp} = ${details.premiumBaseTfp} (§21.U: premium never prices an MPR top-up).`,
+    );
+  }
+  if ((premiumMultiplier ?? 1) > 1) {
+    derivation.push(
+      `Premium flag ${premiumMultiplier}x read from Crew Access; premium base ${details.premiumBaseTfp} TFP from Trip Details.`,
+    );
+  } else {
+    derivation.push('No premium flag on this trip (1x).');
+  }
+  derivation.push(
+    `Sits: ${details.sitTfp} TFP and boarding ${details.boardingTfp} TFP as printed in the Trip Summary. TAFB ${fmtMinutes(details.tafbMinutes)} as printed.`,
+  );
+
+  // Crew Access warnings the Trip Details page resolves.
+  const resolved = [
+    /premium base cannot be derived/i,
+    /A-pay needs the roster page/i,
+    /counts as a sit here — confirm against the roster/i,
+    /Trip year is not printed/i,
+  ];
+  for (const w of crew.warnings) {
+    if (resolved.some((re) => re.test(w))) continue;
+    if (!warnings.includes(w)) warnings.push(w);
+  }
+
+  return {
+    ...details,
+    tripDate: details.tripDate,
+    premiumMultiplier,
+    aPayTfp,
+    legs,
+    derivation,
+    warnings,
+  };
+}
