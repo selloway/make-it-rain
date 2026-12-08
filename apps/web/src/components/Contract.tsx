@@ -229,7 +229,7 @@ function Reference({ open, onToggle }: { open: boolean; onToggle: () => void }) 
         <p>
           2025–2028 Alaska Airlines CBA (TA2, ratified Feb 28, 2025, effective Mar 2, 2025). Per-diem rate
           for a trip date: ${getPerDiemRate('2026-11-01').toFixed(2)} from Mar 2026 ($2.75 before, $2.85
-          from Mar 2027). There is no ratified “2022 CBA” — the prior agreement became amendable in Dec 2022.
+          from Mar 2027).
         </p>
       </div>
       ) : null}
