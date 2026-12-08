@@ -939,7 +939,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             />
           </div>
           <div className="field">
-            <label>Kind</label>
+            <label>Activity</label>
             <select className="input" value={creditKind} onChange={(e) => setCreditKind(e.target.value)}>
               <option value="sick">Sick</option>
               <option value="vacation">Vacation</option>
