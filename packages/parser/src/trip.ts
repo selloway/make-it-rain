@@ -171,7 +171,12 @@ function parseFormat1(text: string): ParsedTrip {
     text.slice(ranges[i].index, i + 1 < ranges.length ? ranges[i + 1].index : text.length);
   const tripHeaders = ranges
     .map((_, i) => i)
-    .filter((i) => /Trip[^0-9]{0,40}?\d{4,6}/.test(blockText(i)));
+    .filter(
+      (i) =>
+        /Trip[^0-9]{0,40}?\d{4,6}/.test(blockText(i)) ||
+        // "Trip" label garbled by OCR: CR/TFP plus a bare trip number.
+        (/CR\s*\/\s*TFP/i.test(blockText(i)) && /\b\d{5}\b/.test(blockText(i))),
+    );
   let headerIdx = tripHeaders.find((i) => /CR\s*\/\s*TFP/i.test(blockText(i)));
   if (headerIdx === undefined) headerIdx = tripHeaders[0] ?? 0;
 
@@ -196,9 +201,15 @@ function parseFormat1(text: string): ParsedTrip {
   const headerEnd = headerIdx + 1 < ranges.length ? ranges[headerIdx + 1].index : text.length;
   const headerText = text.slice(ranges[headerIdx].index, headerEnd);
 
-  const tripMatch = headerText.match(/Trip[^0-9]{0,40}?(\d{4,6})/);
+  const tripMatch =
+    headerText.match(/Trip[^0-9]{0,40}?(\d{4,6})/) ??
+    // "Trip" label garbled: a bare 5-digit number in the header block
+    // that isn't part of a time or date.
+    headerText.match(/(?<![\d:])(\d{5})(?![\d:])/);
   if (!tripMatch) {
-    throw new Error('Could not read this trip screenshot: trip number not found.');
+    throw new Error(
+      'Could not read this trip screenshot: trip number not found. If the trip card is small in the image, crop tighter to it and try again.',
+    );
   }
   const tripNumber = tripMatch[1];
 
