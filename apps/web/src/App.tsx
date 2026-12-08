@@ -131,7 +131,7 @@ export default function App() {
 
       <nav className="tabs" aria-label="Sections">
         <button className={`tab${tab === 'current' ? ' active' : ''}`} onClick={() => setTab('current')}>
-          Current Month
+          Add a Trip
         </button>
         <button className={`tab${tab === 'contract' ? ' active' : ''}`} onClick={() => setTab('contract')}>
           Contract

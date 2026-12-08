@@ -425,7 +425,7 @@ export default function PaystubTab({ months }: { months: MonthState[] }) {
         <div className="card">
           <div className="notice notice-warn">
             <p>
-              No trips are saved for {bidMonthLabel(tripMonth)} yet. Save that month's trips in Current Month,
+              No trips are saved for {bidMonthLabel(tripMonth)} yet. Save that month's trips in Add a Trip,
               then come back here to reconcile.
             </p>
           </div>

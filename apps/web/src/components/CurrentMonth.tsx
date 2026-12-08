@@ -1,5 +1,5 @@
 /**
- * Make It Rain — Current Month tab.
+ * Make It Rain — Add a Trip tab.
  *
  * The main flow, front and center: upload a trip screenshot → read it on
  * your device → review and correct the parsed trip → save → month totals.

@@ -153,7 +153,7 @@ export default function Contract({ trip, rate }: { trip: TripInput | null; rate:
       <div className="card">
         <div className="empty">
           <div className="empty-title">The rules behind your trip will show here</div>
-          <div>Read a trip screenshot in Current Month, or save a trip, and this tab will explain every number on it.</div>
+          <div>Read a trip screenshot in Add a Trip, or save a trip, and this tab will explain every number on it.</div>
         </div>
         <Reference open={refOpen} onToggle={() => setRefOpen(!refOpen)} />
       </div>
@@ -209,7 +209,7 @@ function Reference({ open, onToggle }: { open: boolean; onToggle: () => void }) 
         <p>
           Step rates rise with seniority (you start at Step 1) and step up 3% on Mar 2, 2026 and Mar 2, 2027.
           Step 1 starts at $32.00, Step 5 at $42.50, Step 14 at $74.25 (2025 rates). Your rate is picked from
-          this scale in Current Month.
+          this scale in Add a Trip.
         </p>
         <table className="lines">
           <thead>

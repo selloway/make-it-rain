@@ -2,7 +2,7 @@
  * Make It Rain — History tab.
  *
  * Past bid months, each with TFP, gross, and take-home. Tap a month to
- * open it in Current Month.
+ * open it in Add a Trip.
  */
 import { useEffect, useState } from 'react';
 import { api, bidMonthLabel, fmtCents, type MonthSummary } from '../api';
@@ -51,7 +51,7 @@ export default function History({ onOpenMonth }: { onOpenMonth: (bidMonth: strin
       <div className="card">
         <div className="empty">
           <div className="empty-title">No saved months yet</div>
-          <div>Save your first trip in Current Month and it will show up here.</div>
+          <div>Save your first trip in Add a Trip and it will show up here.</div>
         </div>
       </div>
     );
