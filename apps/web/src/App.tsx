@@ -175,12 +175,6 @@ export default function App() {
           onTripLoaded={handleTripLoaded}
         />
       ) : null}
-      {tab === 'current' ? (
-        <details className="why-dropdown">
-          <summary>Why?</summary>
-          <Contract trip={contractTrip} rate={contractRate} />
-        </details>
-      ) : null}
       {tab === 'compare' ? (
         <Compare profile={profile} months={months} onRefresh={refresh} />
       ) : null}

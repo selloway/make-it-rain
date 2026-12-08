@@ -10,6 +10,7 @@ import { calculateTripPay, getStepRate, stepForDate } from '@make-it-rain/pay-en
 import { parseTripTexts } from '@make-it-rain/parser';
 import type { ParsedTrip } from '@make-it-rain/parser';
 import { readFile } from '../ocr';
+import Contract from './Contract';
 import {
   api,
   bidMonthLabel,
@@ -987,6 +988,11 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           <p>{savedNote}</p>
         </div>
       ) : null}
+
+      <details className="why-dropdown">
+        <summary>Why?</summary>
+        <Contract trip={form && rate > 0 ? formToTripInput(form, rate) : null} rate={rate} />
+      </details>
 
       {/* Saved trips */}
       {month && month.trips.length > 0 ? (
