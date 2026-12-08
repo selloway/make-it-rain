@@ -1141,12 +1141,22 @@ details.ref h4 {
 }
 
 .why-dropdown > summary::after {
-  content: ' ▸';
-  color: var(--muted);
+  content: '▸';
+  font-size: 22px;
+  line-height: 1;
+  color: var(--ink);
+  background: var(--surface-muted, #efece7);
+  border-radius: 999px;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
 }
 
 .why-dropdown[open] > summary::after {
-  content: ' ▾';
+  content: '▾';
 }
 
 .settings-dropdown > summary {
@@ -1154,6 +1164,10 @@ details.ref h4 {
   font-weight: 600;
   padding: 10px 0 2px;
   list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .settings-dropdown > summary::-webkit-details-marker {
@@ -1161,12 +1175,22 @@ details.ref h4 {
 }
 
 .settings-dropdown > summary::after {
-  content: ' ▸';
-  color: var(--muted);
+  content: '▸';
+  font-size: 22px;
+  line-height: 1;
+  color: var(--ink);
+  background: var(--surface-muted, #efece7);
+  border-radius: 999px;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
 }
 
 .settings-dropdown[open] > summary::after {
-  content: ' ▾';
+  content: '▾';
 }
 
 .hero-takehome {
