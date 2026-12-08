@@ -33,9 +33,13 @@ describe('Trip 30030 — Nov 2–3, 2026 (spec worked example)', () => {
     expect(parsed.premiumMultiplier).toBe(1);
     expect(parsed.mprTopUpTfp).toBe(0);
     expect(parsed.aPayTfp).toBe(0);
-    // The app view prints no year, so the one warning is the assumed year.
-    expect(parsed.warnings).toHaveLength(1);
+    // ETD +0:25 on AS 408 with an on-time inbound → 25 min ground-delay
+    // estimate (Rainmaker actually paid 24 min; the warning says check).
+    expect(parsed.groundDelayMinutes).toBe(25);
+    // Warnings: assumed year + ground-delay estimate.
+    expect(parsed.warnings).toHaveLength(2);
     expect(parsed.warnings[0]).toMatch(/year is not printed/);
+    expect(parsed.warnings[1]).toMatch(/Ground delay 25 min is estimated/);
     // Legs: AS 75, AS 355, AS 423 (DH), AS 408.
     expect(parsed.legs.map((l) => l.flight)).toEqual(['AS 75', 'AS 355', 'AS 423', 'AS 408']);
     const dh = parsed.legs.find((l) => l.flight === 'AS 423')!;
@@ -48,15 +52,18 @@ describe('Trip 30030 — Nov 2–3, 2026 (spec worked example)', () => {
     expect(parsed.derivation.join(' ')).toContain('1:48');
   });
 
-  it('prices to $662.84 at $43.78', () => {
+  it('prices to $662.84 + estimated ground delay at $43.78', () => {
     const parsed = parseTripText(TRIP_30030_FORMAT1);
     const result = calculateTripPay({ ...parsed, rate: RATE_NOV_2026 });
-    expect(result.total).toBe(662.84);
+    // 25 min estimated → 0.3 TFP after round-up = $13.13. Rainmaker
+    // paid 24 min = 0.2 TFP = $8.76 (total $671.60 once corrected).
+    expect(result.total).toBe(675.97);
     const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));
     expect(byLabel['Base pay']).toBe(437.8);
     expect(byLabel['Sit pay']).toBe(43.78);
     expect(byLabel['Boarding pay']).toBe(65.67);
     expect(byLabel['Per diem']).toBe(115.59);
+    expect(byLabel['Delay pay']).toBe(13.13);
   });
 
   it('parses format 2 to the same figures, with printed per-leg credits', () => {
@@ -221,13 +228,14 @@ describe('Two screenshots, one trip — merge (Dec 8, 2026)', () => {
     expect(calculateTripPay({ ...parsed, rate: RATE_NOV_2026 }).total).toBe(1004.5);
   });
 
-  it('merges Trip 30030 pair to $662.84 with printed sit confirmed', () => {
+  it('merges Trip 30030 pair with printed sit and badge delay estimate', () => {
     const parsed = parseTripTexts([TRIP_30030_FORMAT1, TRIP_30030_FORMAT2]);
     expect(parsed.baseTfp).toBe(10.0);
     expect(parsed.sits).toBe(1);
     expect(parsed.boardings).toBe(3);
     expect(parsed.premiumMultiplier).toBe(1);
-    expect(calculateTripPay({ ...parsed, rate: RATE_NOV_2026 }).total).toBe(662.84);
+    expect(parsed.groundDelayMinutes).toBe(25); // carried from Crew Access badges
+    expect(calculateTripPay({ ...parsed, rate: RATE_NOV_2026 }).total).toBe(675.97);
   });
 
   it('rejects screenshots of different trips', () => {

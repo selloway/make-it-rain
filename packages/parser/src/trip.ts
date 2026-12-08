@@ -83,6 +83,8 @@ interface TripParts {
    */
   premiumBaseTfp: number | undefined;
   aPayTfp: number;
+  /** Estimated from ETD badges (format 1); 0 when none qualify. */
+  groundDelayMinutes: number;
   legs: ParsedLeg[];
   derivation: string[];
   warnings: string[];
@@ -104,6 +106,7 @@ function assemble(parts: TripParts): ParsedTrip {
     premiumMultiplier: parts.premiumMultiplier,
     premiumBaseTfp: parts.premiumBaseTfp,
     aPayTfp: parts.aPayTfp,
+    groundDelayMinutes: parts.groundDelayMinutes,
     legs: parts.legs,
     headlineTfp: parts.headlineTfp,
     sitTfp: parts.sitTfp,
@@ -242,6 +245,8 @@ function parseFormat1(text: string): ParsedTrip {
     endAbs: number | null;
     startMon: string;
     startDay: number;
+    /** ETD badge delay in minutes, when printed on the leg. */
+    etdMinutes: number | null;
   }
   let dutyLegs: TimedLeg[] = [];
   const dutyGroups: TimedLeg[][] = [];
@@ -345,6 +350,43 @@ function parseFormat1(text: string): ParsedTrip {
     );
   }
 
+  // Ground delay estimate from ETD badges (§21.J). Payroll measures
+  // ground-time excess over scheduled, not departure delay: a late
+  // inbound eats the excess (Trip 011397: ETD +0:10 in, +0:16 out →
+  // no delay paid, verified in Rainmaker Dec 8, 2026). Estimate per
+  // duty period: first flight's ETD counts in full; a later flight
+  // counts ETD minus the inbound leg's ETD. Only excess ≥ :11 counts.
+  // This is an estimate — actual in/out times decide (Trip 30030:
+  // badge +0:25, Rainmaker paid 24 minutes).
+  let groundDelayMinutes = 0;
+  const delayNotes: string[] = [];
+  for (const group of dutyGroups) {
+    for (let i = 0; i < group.length; i++) {
+      const etd = group[i].etdMinutes;
+      if (etd === null || etd === 0) continue;
+      const inboundEtd = i > 0 ? (group[i - 1].etdMinutes ?? 0) : 0;
+      const excess = etd - inboundEtd;
+      if (excess >= 11) {
+        groundDelayMinutes += excess;
+        delayNotes.push(
+          `${group[i].leg.flight} ETD +${fmtMinutes(etd)}${i > 0 && inboundEtd > 0 ? ` less inbound +${fmtMinutes(inboundEtd)}` : ''} = ${excess} min ground-delay excess`,
+        );
+      } else {
+        delayNotes.push(
+          `${group[i].leg.flight} ETD +${fmtMinutes(etd)}${i > 0 && inboundEtd > 0 ? ` less inbound +${fmtMinutes(inboundEtd)}` : ''} = ${excess} min excess — under the :11 gate, no ground delay (§21.J)`,
+        );
+      }
+    }
+  }
+  if (delayNotes.length > 0) {
+    derivation.push(`Ground delay estimate from ETD badges: ${delayNotes.join('; ')}.`);
+  }
+  if (groundDelayMinutes > 0) {
+    warnings.push(
+      `Ground delay ${groundDelayMinutes} min is estimated from ETD badges — payroll measures actual ground-time excess, so check the minutes against Rainmaker and correct them here if they differ.`,
+    );
+  }
+
   return assemble({
     tripNumber,
     tripDate: isoDate(year, startMonth, startDay),
@@ -359,6 +401,7 @@ function parseFormat1(text: string): ParsedTrip {
     premiumMultiplier,
     premiumBaseTfp,
     aPayTfp,
+    groundDelayMinutes,
     legs,
     derivation,
     warnings,
@@ -380,8 +423,14 @@ function parseF1Leg(
   endAbs: number | null;
   startMon: string;
   startDay: number;
+  etdMinutes: number | null;
 } | null {
   const body = block.body;
+
+  // ETD badge ("ETD: +0:25") — departure delay estimate printed on the
+  // leg. OCR puts it at the top of the leg block, after the time range.
+  const etdMatch = body.match(/ETD[:\s]*\+?(\d{1,2}):(\d{2})/i);
+  const etdMinutes = etdMatch ? Number(etdMatch[1]) * 60 + Number(etdMatch[2]) : null;
 
   // Airline flight first ("AS 75", "QX 2302"); else a surface/air
   // deadhead segment code ("FDHNN", "DH ..."). Never rewrite these.
@@ -452,6 +501,7 @@ function parseF1Leg(
     endAbs: block.endAbs,
     startMon: block.startMon,
     startDay: block.startDay,
+    etdMinutes,
   };
 }
 
@@ -657,6 +707,9 @@ function parseFormat2(text: string): ParsedTrip {
     premiumMultiplier: 1,
     premiumBaseTfp,
     aPayTfp,
+    // The roster prints no ETD badges; delay comes from Crew Access
+    // (merged) or manual entry.
+    groundDelayMinutes: 0,
     legs,
     derivation,
     warnings,
@@ -810,6 +863,12 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
   derivation.push(
     `Sits: ${details.sitTfp} TFP and boarding ${details.boardingTfp} TFP as printed in the Trip Summary. TAFB ${fmtMinutes(details.tafbMinutes)} as printed.`,
   );
+  const groundDelayMinutes = crew.groundDelayMinutes ?? 0;
+  if (groundDelayMinutes > 0) {
+    derivation.push(
+      `Ground delay ${groundDelayMinutes} min estimated from Crew Access ETD badges — check against Rainmaker.`,
+    );
+  }
 
   // Crew Access warnings the Trip Details page resolves.
   const resolved = [
@@ -828,6 +887,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
     tripDate: details.tripDate,
     premiumMultiplier,
     aPayTfp,
+    groundDelayMinutes,
     legs,
     derivation,
     warnings,
