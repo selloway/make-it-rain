@@ -1181,5 +1181,5 @@ export function apiErrorHandler(
     return;
   }
   console.error('API error:', err);
-  res.status(500).json({ error: 'Something went wrong.' });
+  res.status(500).json({ error: 'Something went wrong.', debug: String((err as Error)?.message ?? err).slice(0, 300) });
 }
