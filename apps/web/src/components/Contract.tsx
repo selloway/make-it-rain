@@ -221,8 +221,8 @@ function Reference({ open, onToggle }: { open: boolean; onToggle: () => void }) 
         </table>
         <h4>Open questions</h4>
         <p>
-          Per-diem minute proration is unverified. Whether lineholder 4k flying earns the 1.5x reserve 4k
-          premium is unverified. The stranded-pay partial-block reading is the app's interpretation of §21.N
+          Per-diem minute proration is unverified. Lineholder 4k flying does not earn the 1.5x reserve 4k
+          premium. The stranded-pay partial-block reading is the app's interpretation of §21.N
           with no real case to check it against yet.
         </p>
         <h4>Sources</h4>
