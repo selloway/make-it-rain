@@ -361,7 +361,7 @@ function parseFormat1(text: string): ParsedTrip {
       : `Base TFP unknown until the CR/TFP headline is entered (sit ${sitTfp} + boarding ${boardingTfp} come off it).`,
   );
   derivation.push(
-    'MPR top-up: not shown on the app view — assumed 0. If a duty-period minimum applied, use the roster page.',
+    'MPR top-up: not shown on Crew Access — assumed 0. Add the Trip Details page if a duty-period minimum applied.',
   );
 
   // A-pay: Pos == "FA". Per-leg TFP is not printed on the app view, so
@@ -375,7 +375,7 @@ function parseFormat1(text: string): ParsedTrip {
     derivation.push(`A-pay: trip is in the A position (Pos FA) — A-pay base ${aPayTfp} TFP × $4.00 (§21.G).`);
   } else if (faLegs.length > 0) {
     warnings.push(
-      `A-position leg${faLegs.length === 1 ? '' : 's'} found (${faLegs.map((l) => l.flight).join(', ')}), but per-leg TFP is not printed on the app view — A-pay needs the roster page. A-pay left at $0.`,
+      `A-position leg${faLegs.length === 1 ? '' : 's'} found (${faLegs.map((l) => l.flight).join(', ')}), but per-leg TFP is not printed on Crew Access — A-pay needs the Trip Details page. A-pay left at $0.`,
     );
   } else {
     derivation.push('A-pay: no leg in the A position (Pos FA) — $0.');
@@ -389,7 +389,7 @@ function parseFormat1(text: string): ParsedTrip {
   let premiumBaseTfp: number | undefined;
   if (premiumMultiplier > 1) {
     warnings.push(
-      `${premiumMultiplier}x premium flagged, but the premium base cannot be derived from the app view — the roster page (format 2) is needed: premium never prices an MPR top-up (§21.U). Premium base left unset; the priced total will be too high until it is set.`,
+      `${premiumMultiplier}x premium flagged, but the premium base cannot be derived from Crew Access — the Trip Details page is needed: premium never prices an MPR top-up (§21.U). Premium base left unset; the priced total will be too high until it is set.`,
     );
   }
 
@@ -970,7 +970,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
   // Crew Access warnings the Trip Details page resolves.
   const resolved = [
     /premium base cannot be derived/i,
-    /A-pay needs the roster page/i,
+    /A-pay needs the Trip Details page/i,
     /counts as a sit here — confirm against the roster/i,
   ];
   for (const w of crew.warnings) {

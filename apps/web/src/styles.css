@@ -298,12 +298,7 @@ a {
   padding: 4px;
   gap: 2px;
   margin-bottom: 28px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.tabs::-webkit-scrollbar {
-  display: none;
+  flex-wrap: wrap;
 }
 
 .tab {
@@ -312,9 +307,9 @@ a {
   background: transparent;
   color: var(--ink-soft);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  padding: 8px 10px;
+  padding: 11px 12px;
   border-radius: var(--r-pill);
   cursor: pointer;
   white-space: nowrap;
