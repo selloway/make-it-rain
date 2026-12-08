@@ -76,8 +76,12 @@ export default function Compare({
     for (let i = 0; i < list.length; i++) {
       setStatus(`Reading ${i + 1} of ${list.length}…`);
       try {
-        const text = await readFile(list[i]);
-        const parsed = parseTripText(text);
+        let parsed: ParsedTrip;
+        try {
+          parsed = parseTripText(await readFile(list[i]));
+        } catch {
+          parsed = parseTripText(await readFile(list[i], undefined, false));
+        }
         const key = `${parsed.tripNumber}-${parsed.tripDate}`;
         const existing = next.find((c) => c.key === key);
         if (existing) {

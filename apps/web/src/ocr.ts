@@ -17,7 +17,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
 
 export type OcrProgress = (status: string, progress: number) => void;
 
-async function readImageBlob(blob: Blob, onProgress?: OcrProgress): Promise<string> {
+async function readImageBlob(blob: Blob, onProgress?: OcrProgress, upscaleImage = true): Promise<string> {
   const worker = await createWorker('eng', undefined, {
     logger: (m) => {
       if (onProgress && m.status === 'recognizing text') onProgress('Reading text…', m.progress);
@@ -25,7 +25,7 @@ async function readImageBlob(blob: Blob, onProgress?: OcrProgress): Promise<stri
   });
   try {
     onProgress?.('Reading text…', 0);
-    const { data } = await worker.recognize(await upscale(blob));
+    const { data } = await worker.recognize(upscaleImage ? await upscale(blob) : blob);
     return data.text ?? '';
   } catch {
     throw new Error(
@@ -62,9 +62,13 @@ async function upscale(blob: Blob): Promise<Blob> {
 }
 
 /** Read a screenshot image file (jpg/png/webp) into OCR text. */
-export async function readImageFile(file: File, onProgress?: OcrProgress): Promise<string> {
+export async function readImageFile(
+  file: File,
+  onProgress?: OcrProgress,
+  upscaleImage = true,
+): Promise<string> {
   onProgress?.('Loading reader…', 0);
-  return readImageBlob(file, onProgress);
+  return readImageBlob(file, onProgress, upscaleImage);
 }
 
 /** Read a PDF paystub/roster: render each page to an image, OCR it, join. */
@@ -91,9 +95,13 @@ export async function readPdfFile(file: File, onProgress?: OcrProgress): Promise
 }
 
 /** Read a screenshot or PDF file into OCR text, by extension. */
-export async function readFile(file: File, onProgress?: OcrProgress): Promise<string> {
+export async function readFile(
+  file: File,
+  onProgress?: OcrProgress,
+  upscaleImage = true,
+): Promise<string> {
   if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
     return readPdfFile(file, onProgress);
   }
-  return readImageFile(file, onProgress);
+  return readImageFile(file, onProgress, upscaleImage);
 }

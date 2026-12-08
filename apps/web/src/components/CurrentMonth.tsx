@@ -171,6 +171,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
   const [ocrStatus, setOcrStatus] = useState<string | null>(null);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [ocrError, setOcrError] = useState<string | null>(null);
+  const [ocrText, setOcrText] = useState<string | null>(null);
   const [parsed, setParsed] = useState<ParsedTrip | null>(null);
   const [form, setForm] = useState<TripForm | null>(null);
   const [saving, setSaving] = useState(false);
@@ -298,19 +299,40 @@ export default function CurrentMonth(props: CurrentMonthProps) {
   async function readScreenshots() {
     if (files.length === 0) return;
     setOcrError(null);
+    setOcrText(null);
     setOcrStatus('Loading reader…');
     setOcrProgress(0);
-    try {
+    const readAll = async (upscaleImage: boolean) => {
       const texts: string[] = [];
       for (let i = 0; i < files.length; i++) {
         const label = files.length > 1 ? `Screenshot ${i + 1} of ${files.length}: ` : '';
-        const text = await readFile(files[i], (status, p) => {
-          setOcrStatus(`${label}${status}`);
-          setOcrProgress((i + p) / files.length);
-        });
+        const text = await readFile(
+          files[i],
+          (status, p) => {
+            setOcrStatus(`${label}${status}`);
+            setOcrProgress((i + p) / files.length);
+          },
+          upscaleImage,
+        );
         texts.push(text);
       }
-      const result = parseTripTexts(texts);
+      return texts;
+    };
+    let lastTexts: string[] = [];
+    try {
+      let texts = await readAll(true);
+      lastTexts = texts;
+      let result;
+      try {
+        result = parseTripTexts(texts);
+      } catch {
+        // Phone OCR can differ at 2x vs native size — try the other pass
+        // before giving up.
+        setOcrStatus('Trying a second read…');
+        texts = await readAll(false);
+        lastTexts = texts;
+        result = parseTripTexts(texts);
+      }
       setParsed(result);
       setForm(parsedToForm(result));
       // The trip belongs to the month it starts in (§21.F) — point the
@@ -322,6 +344,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
       setOcrStatus(null);
     } catch (err) {
       setOcrStatus(null);
+      setOcrText(lastTexts.length > 0 ? lastTexts.join('\n---\n') : null);
       setOcrError(
         err instanceof Error
           ? err.message
@@ -560,6 +583,28 @@ export default function CurrentMonth(props: CurrentMonthProps) {
         {ocrError ? (
           <div className="notice notice-error mt-16">
             <p>{ocrError}</p>
+            {ocrText ? (
+              <details style={{ marginTop: 8 }}>
+                <summary>What the reader saw</summary>
+                <pre
+                  style={{
+                    whiteSpace: 'pre-wrap',
+                    fontSize: 12,
+                    marginTop: 8,
+                    maxHeight: 240,
+                    overflow: 'auto',
+                  }}
+                >
+                  {ocrText}
+                </pre>
+                <button
+                  className="btn btn-ghost btn-small"
+                  onClick={() => void navigator.clipboard?.writeText(ocrText)}
+                >
+                  Copy reader text
+                </button>
+              </details>
+            ) : null}
           </div>
         ) : null}
         <div className="mt-16" style={{ display: 'flex', gap: 10 }}>
