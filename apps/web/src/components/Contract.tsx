@@ -124,12 +124,6 @@ const RULES: Rule[] = [
   },
 ];
 
-const WORKED = [
-  { n: '30030', date: 'Nov 2–3, 2026', total: 662.84, note: 'Plain 2-day trip. Base 10.0 TFP, 1 sit, 3 boardings, TAFB 41:17.' },
-  { n: '011397', date: 'Nov 23–24, 2026', total: 1004.5, note: '2x trip with declined deadheads. Premium base 8.9 — the 2.2 TFP DPM top-up earns no premium (§21.U).' },
-  { n: '40033', date: 'Dec 16–17, 2026', total: 620.05, note: '3 boardings, not 4 — the QX 2302 leg is a deadhead and earns no boarding pay.' },
-];
-
 export default function Contract({ trip, rate }: { trip: TripInput | null; rate: number }) {
   const [refOpen, setRefOpen] = useState(false);
 
@@ -199,12 +193,6 @@ function Reference({ open, onToggle }: { open: boolean; onToggle: () => void }) 
       </button>
       {open ? (
         <div className="ref-body">
-        <h4>Worked examples</h4>
-        {WORKED.map((w) => (
-          <p key={w.n}>
-            <strong>Trip {w.n}</strong> ({w.date}) — <span className="money">{fmtCents(Math.round(w.total * 100))}</span>. {w.note}
-          </p>
-        ))}
         <h4>Pay scale (§21.A.1, per TFP)</h4>
         <p>
           Step rates rise with seniority (you start at Step 1) and step up 3% on Mar 2, 2026 and Mar 2, 2027.
