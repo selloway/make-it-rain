@@ -1168,3 +1168,16 @@ details.ref h4 {
 .settings-dropdown[open] > summary::after {
   content: ' ▾';
 }
+
+.hero-takehome {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--gold);
+  margin: 2px 0 0;
+}
+
+.hero-takehome-pct {
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0.75;
+}

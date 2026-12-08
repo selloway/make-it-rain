@@ -94,9 +94,11 @@ export default function Dashboard({
           />
         </div>
         <div className="hero-gross money">{fmtCents(t.grossCents)}</div>
-        <p className="hero-sub">
+        <p className="hero-takehome money">
           est. take-home {fmtCents(t.netCents)}
-          {month ? ` at ${month.netPct}%` : ''} ·{' '}
+          {month ? <span className="hero-takehome-pct"> at {month.netPct}%</span> : null}
+        </p>
+        <p className="hero-sub">
           {month?.trips.length ?? 0} trip{(month?.trips.length ?? 0) === 1 ? '' : 's'}
         </p>
         {!month || month.trips.length === 0 ? (
