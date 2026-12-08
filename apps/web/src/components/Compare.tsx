@@ -149,11 +149,8 @@ export default function Compare({
 
   return (
     <div>
-      <p className="section-label" style={{ marginBottom: 2, textAlign: 'center' }}>
-        Trip scout —
-      </p>
       <p className="section-label" style={{ textAlign: 'center' }}>
-        Crew Access and/or Trip Details page
+        Trip Scout
       </p>
       <div
         className="dropzone"
@@ -179,7 +176,7 @@ export default function Compare({
           {candidates.length > 0 ? 'Add more trips' : 'Drop open-trip screenshots here'}
         </p>
         <p className="dz-sub">
-          or tap to choose. One screenshot per trip — add both pages of a trip for accuracy.
+          or tap to choose. One screenshot per trip.
         </p>
       </div>
 
