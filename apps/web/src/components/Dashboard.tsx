@@ -1,7 +1,7 @@
 /**
  * Make It Rain — Dashboard.
  *
- * Month-to-date pay and the important numbers, separate from adding
+ * What this trip pays and the important numbers, separate from adding
  * trips: gross, estimated take-home, TFP, trips flown, premium and
  * delay totals, and year-to-date across saved months.
  */
