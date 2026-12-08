@@ -452,6 +452,16 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             onChange={(e) => e.target.value && onBidMonthChange(e.target.value)}
           />
         </div>
+        <details className="settings-dropdown" open={rate === 0}>
+          <summary>
+            Pay settings
+            {rate > 0 ? (
+              <span className="small muted">
+                {' '}
+                · ${rate.toFixed(2)}/TFP · {month?.netPct ?? profile.netPct}% take-home
+              </span>
+            ) : null}
+          </summary>
         <div className="hero-settings">
         <div className="field-row">
           <div className="field">
@@ -556,7 +566,8 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             </select>
           </div>
         </div>
-      </div>
+        </div>
+        </details>
       </div>
 
       <Steps hasParsed={!!parsed} hasTrips={!!month && month.trips.length > 0} />

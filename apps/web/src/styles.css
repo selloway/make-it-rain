@@ -1147,3 +1147,23 @@ details.ref h4 {
 .why-dropdown[open] > summary::after {
   content: ' ▾';
 }
+
+.settings-dropdown > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 0 2px;
+  list-style: none;
+}
+
+.settings-dropdown > summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-dropdown > summary::after {
+  content: ' ▸';
+  color: var(--muted);
+}
+
+.settings-dropdown[open] > summary::after {
+  content: ' ▾';
+}
