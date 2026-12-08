@@ -96,7 +96,7 @@ export default function Dashboard({
         <div className="hero-gross money">{fmtCents(t.grossCents)}</div>
         <p className="hero-sub">
           est. take-home {fmtCents(t.netCents)}
-          {month ? ` at ${month.netPct}%` : ''} · {t.tfp} TFP ·{' '}
+          {month ? ` at ${month.netPct}%` : ''} ·{' '}
           {month?.trips.length ?? 0} trip{(month?.trips.length ?? 0) === 1 ? '' : 's'}
         </p>
         {!month || month.trips.length === 0 ? (
@@ -122,10 +122,8 @@ export default function Dashboard({
             </strong>
           </div>
           <div className="card">
-            <div className="small muted">Premium trips</div>
-            <strong>
-              {stats.premiumTrips} of {month.trips.length}
-            </strong>
+            <div className="small muted">TFP</div>
+            <strong>{t.tfp}</strong>
           </div>
           <div className="card">
             <div className="small muted">Delay pay</div>

@@ -79,7 +79,7 @@ export interface MonthState {
 
 export interface Profile {
   seniorityStep: number | null;
-  anniversaryDate: number | null;
+  anniversaryDate: string | null;
   customRate: number | null;
   netPctMode: 'preset' | 'custom';
   netPct: number;
