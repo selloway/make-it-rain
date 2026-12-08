@@ -313,6 +313,12 @@ export default function CurrentMonth(props: CurrentMonthProps) {
       const result = parseTripTexts(texts);
       setParsed(result);
       setForm(parsedToForm(result));
+      // The trip belongs to the month it starts in (§21.F) — point the
+      // pay month at the screenshot date so it saves to the right month.
+      const tripMonth = result.tripDate.slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(tripMonth) && tripMonth !== bidMonth) {
+        onBidMonthChange(tripMonth);
+      }
       setOcrStatus(null);
     } catch (err) {
       setOcrStatus(null);
@@ -404,6 +410,86 @@ export default function CurrentMonth(props: CurrentMonthProps) {
       </div>
 
       <Steps hasParsed={!!parsed} hasTrips={!!month && month.trips.length > 0} />
+
+      {/* Month + rate */}
+      <div className="card">
+        <p className="section-label">Pay settings</p>
+        <div className="field-row">
+          <div className="field">
+            <label htmlFor="rate-step">Pay rate (per TFP)</label>
+            <select
+              id="rate-step"
+              className="input"
+              value={profile.customRate ? 'custom' : (profile.seniorityStep ?? '')}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === 'custom') {
+                  setCustomRateInput(profile.customRate ? String(profile.customRate) : '');
+                  setShowCustomRate(true);
+                } else if (v === '') {
+                  setShowCustomRate(false);
+                  void changeRate({ seniorityStep: null, customRate: null });
+                } else {
+                  setShowCustomRate(false);
+                  void changeRate({ seniorityStep: Number(v), customRate: null });
+                }
+              }}
+            >
+              <option value="">Pick your step…</option>
+              {Array.from({ length: 14 }, (_, i) => i + 1).map((s) => (
+                <option key={s} value={s}>
+                  Step {s} — ${getStepRate(s, `${bidMonth}-01`).toFixed(2)}
+                </option>
+              ))}
+              <option value="custom">Custom rate…</option>
+            </select>
+            {showCustomRate ? (
+              <div className="mt-8" style={{ display: 'flex', gap: 8 }}>
+                <input
+                  className="input"
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  placeholder="Custom rate per TFP ($)"
+                  value={customRateInput}
+                  onChange={(e) => setCustomRateInput(e.target.value)}
+                />
+                <button
+                  className="btn btn-ghost btn-small"
+                  onClick={() => {
+                    const n = Number(customRateInput);
+                    if (Number.isFinite(n) && n > 0) {
+                      void changeRate({ seniorityStep: null, customRate: n });
+                      setCustomRateInput('');
+                      setShowCustomRate(false);
+                    }
+                  }}
+                >
+                  Apply
+                </button>
+              </div>
+            ) : null}
+            <div className="hint">
+              {rate > 0 ? `Using $${rate.toFixed(2)} per TFP.` : 'Pick a step or a custom rate to price trips.'}
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="net-pct">Take-home %</label>
+            <select
+              id="net-pct"
+              className="input"
+              value={month?.netPct ?? profile.netPct}
+              onChange={(e) => void changeNetPct(Number(e.target.value))}
+            >
+              {[50, 55, 60, 65, 70, 75, 80].map((p) => (
+                <option key={p} value={p}>
+                  {p}%
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
 
       {/* Upload */}
       <div className="section">
@@ -869,85 +955,6 @@ export default function CurrentMonth(props: CurrentMonthProps) {
         <button className="btn btn-ghost btn-small" onClick={() => void addCredit()}>
           Add credited days
         </button>
-      </div>
-      {/* Month + rate */}
-      <div className="card">
-        <p className="section-label">Pay settings</p>
-        <div className="field-row">
-          <div className="field">
-            <label htmlFor="rate-step">Pay rate (per TFP)</label>
-            <select
-              id="rate-step"
-              className="input"
-              value={profile.customRate ? 'custom' : (profile.seniorityStep ?? '')}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (v === 'custom') {
-                  setCustomRateInput(profile.customRate ? String(profile.customRate) : '');
-                  setShowCustomRate(true);
-                } else if (v === '') {
-                  setShowCustomRate(false);
-                  void changeRate({ seniorityStep: null, customRate: null });
-                } else {
-                  setShowCustomRate(false);
-                  void changeRate({ seniorityStep: Number(v), customRate: null });
-                }
-              }}
-            >
-              <option value="">Pick your step…</option>
-              {Array.from({ length: 14 }, (_, i) => i + 1).map((s) => (
-                <option key={s} value={s}>
-                  Step {s} — ${getStepRate(s, `${bidMonth}-01`).toFixed(2)}
-                </option>
-              ))}
-              <option value="custom">Custom rate…</option>
-            </select>
-            {showCustomRate ? (
-              <div className="mt-8" style={{ display: 'flex', gap: 8 }}>
-                <input
-                  className="input"
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  placeholder="Custom rate per TFP ($)"
-                  value={customRateInput}
-                  onChange={(e) => setCustomRateInput(e.target.value)}
-                />
-                <button
-                  className="btn btn-ghost btn-small"
-                  onClick={() => {
-                    const n = Number(customRateInput);
-                    if (Number.isFinite(n) && n > 0) {
-                      void changeRate({ seniorityStep: null, customRate: n });
-                      setCustomRateInput('');
-                      setShowCustomRate(false);
-                    }
-                  }}
-                >
-                  Apply
-                </button>
-              </div>
-            ) : null}
-            <div className="hint">
-              {rate > 0 ? `Using $${rate.toFixed(2)} per TFP.` : 'Pick a step or a custom rate to price trips.'}
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="net-pct">Take-home %</label>
-            <select
-              id="net-pct"
-              className="input"
-              value={month?.netPct ?? profile.netPct}
-              onChange={(e) => void changeNetPct(Number(e.target.value))}
-            >
-              {[50, 55, 60, 65, 70, 75, 80].map((p) => (
-                <option key={p} value={p}>
-                  {p}%
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
       </div>
     </div>
   );
