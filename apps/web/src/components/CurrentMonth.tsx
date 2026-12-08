@@ -139,7 +139,7 @@ function Steps({ hasParsed, hasTrips }: { hasParsed: boolean; hasTrips: boolean 
   const steps: { label: string; sub: string; state: StepState }[] = [
     { label: 'Upload', sub: 'Trip screenshot', state: hasParsed || hasTrips ? 'done' : 'current' },
     { label: 'Review', sub: 'Check the details', state: hasTrips ? 'done' : hasParsed ? 'current' : 'todo' },
-    { label: 'Trip pay', sub: 'What this trip pays', state: hasTrips ? 'done' : hasParsed ? 'current' : 'todo' },
+    { label: 'Save', sub: 'Add it to your month', state: hasTrips ? 'done' : hasParsed ? 'current' : 'todo' },
   ];
   return (
     <ol className="steps" aria-label="How it works">
