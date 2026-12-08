@@ -146,12 +146,15 @@ export default function Dashboard({
             .map((trip) => (
               <div
                 key={trip.id}
+                role="button"
+                onClick={() => onOpenHistory(bidMonth)}
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
                   gap: 12,
                   padding: '8px 0',
                   borderBottom: '1px solid var(--border)',
+                  cursor: 'pointer',
                 }}
               >
                 <span>
