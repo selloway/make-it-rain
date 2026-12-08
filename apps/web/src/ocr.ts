@@ -27,6 +27,10 @@ async function readImageBlob(blob: Blob, onProgress?: OcrProgress): Promise<stri
     onProgress?.('Reading text…', 0);
     const { data } = await worker.recognize(await upscale(blob));
     return data.text ?? '';
+  } catch {
+    throw new Error(
+      'Could not read that image file. If it came from Photos as HEIC, screenshot it or export it as JPG/PNG and try again.',
+    );
   } finally {
     await worker.terminate();
   }
