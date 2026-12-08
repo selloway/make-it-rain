@@ -1067,3 +1067,22 @@ details.ref h4 {
     overflow-x: auto;
   }
 }
+
+.hero-settings {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.hero-settings .field label {
+  font-size: var(--fs-label);
+}
+
+.hero-settings .input {
+  padding: 8px 10px;
+  font-size: var(--fs-small);
+}
+
+.hero-settings .hint {
+  font-size: var(--fs-label);
+}

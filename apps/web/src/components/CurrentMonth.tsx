@@ -407,13 +407,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
         {(!month || month.trips.length === 0) && (
           <p className="hero-empty">No trips saved yet — upload your first screenshot below.</p>
         )}
-      </div>
-
-      <Steps hasParsed={!!parsed} hasTrips={!!month && month.trips.length > 0} />
-
-      {/* Month + rate */}
-      <div className="card">
-        <p className="section-label">Pay settings</p>
+        <div className="hero-settings">
         <div className="field-row">
           <div className="field">
             <label htmlFor="rate-step">Pay rate (per TFP)</label>
@@ -490,6 +484,9 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           </div>
         </div>
       </div>
+      </div>
+
+      <Steps hasParsed={!!parsed} hasTrips={!!month && month.trips.length > 0} />
 
       {/* Upload */}
       <div className="section">
@@ -834,7 +831,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             </div>
           ) : (
             <div className="notice notice-warn mt-16">
-              <p>Set your pay rate in Pay settings below to price this trip.</p>
+              <p>Set your pay rate above to price this trip.</p>
             </div>
           )}
 
