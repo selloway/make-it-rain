@@ -90,8 +90,8 @@ a {
 .app-header {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 10px;
   margin-bottom: 8px;
 }
 
@@ -162,8 +162,8 @@ a {
 .hero-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 10px;
   margin-bottom: 10px;
 }
 
@@ -541,8 +541,8 @@ select.input {
 .toggle-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 10px;
   padding: 12px 0;
   border-bottom: 1px solid var(--border-soft);
 }
@@ -666,6 +666,7 @@ select.input {
   object-fit: cover;
   border-radius: 8px;
   flex: none;
+  order: -1;
 }
 
 .file-name {
@@ -721,8 +722,8 @@ select.input {
 .trip-row {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 10px;
   padding: 14px 0;
   border-bottom: 1px solid var(--border-soft);
   cursor: pointer;
@@ -749,8 +750,8 @@ select.input {
 
 .kv {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 10px;
   padding: 7px 0;
   border-bottom: 1px solid var(--border-soft);
   font-size: var(--fs-body);
@@ -1153,6 +1154,7 @@ details.ref h4 {
   align-items: center;
   justify-content: center;
   flex: none;
+  order: -1;
 }
 
 .why-dropdown[open] > summary::after {
@@ -1166,8 +1168,8 @@ details.ref h4 {
   list-style: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 10px;
 }
 
 .settings-dropdown > summary::-webkit-details-marker {
@@ -1187,6 +1189,7 @@ details.ref h4 {
   align-items: center;
   justify-content: center;
   flex: none;
+  order: -1;
 }
 
 .settings-dropdown[open] > summary::after {
