@@ -133,14 +133,14 @@ export default function App() {
         <button className={`tab${tab === 'current' ? ' active' : ''}`} onClick={() => setTab('current')}>
           Current Month
         </button>
-        <button className={`tab${tab === 'history' ? ' active' : ''}`} onClick={() => setTab('history')}>
-          History
-        </button>
         <button className={`tab${tab === 'contract' ? ' active' : ''}`} onClick={() => setTab('contract')}>
           Contract
         </button>
+        <button className={`tab${tab === 'history' ? ' active' : ''}`} onClick={() => setTab('history')}>
+          History
+        </button>
         <button className={`tab${tab === 'paystub' ? ' active' : ''}`} onClick={() => setTab('paystub')}>
-          Paystub
+          Paystub Analyzer
         </button>
       </nav>
 
