@@ -147,7 +147,7 @@ export default function App() {
           History
         </button>
         <button className={`tab${tab === 'paystub' ? ' active' : ''}`} onClick={() => setTab('paystub')}>
-          Paystub Analyzer
+          Paycheck
         </button>
       </nav>
 

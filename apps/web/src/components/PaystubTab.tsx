@@ -131,7 +131,7 @@ export default function PaystubTab({
       }
     } catch (err) {
       setOcrStatus(null);
-      setOcrError(err instanceof Error ? err.message : 'Could not read this paystub.');
+      setOcrError(err instanceof Error ? err.message : 'Could not read this paycheck.');
     }
   }
 
@@ -154,19 +154,19 @@ export default function PaystubTab({
     setSaveError(null);
     try {
       await api.savePaystub({ tripMonth, payMonth, lines, totalGrossCents, totalNetCents });
-      setSaveNote(`Paystub saved for ${bidMonthLabel(tripMonth)} trips (paid ${bidMonthLabel(payMonth)}).`);
+      setSaveNote(`Paycheck saved for ${bidMonthLabel(tripMonth)} trips (paid ${bidMonthLabel(payMonth)}).`);
       await loadSaved();
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Could not save this paystub.');
+      setSaveError(err instanceof Error ? err.message : 'Could not save this paycheck.');
     }
   }
 
   return (
     <div>
       <div className="card">
-        <p className="section-label">Reconcile a paystub</p>
+        <p className="section-label">Reconcile a paycheck</p>
         <p className="small muted" style={{ marginTop: 0 }}>
-          Upload a paystub and line it up against the trips you saved for the month it pays for.
+          Upload a paycheck and line it up against the trips you saved for the month it pays for.
         </p>
         <div
           className="dropzone"
@@ -189,7 +189,7 @@ export default function PaystubTab({
             accept="image/*,.pdf"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
-          <p className="dz-title">{file ? file.name : 'Drop a paystub screenshot or PDF here'}</p>
+          <p className="dz-title">{file ? file.name : 'Drop a paycheck screenshot or PDF here'}</p>
           <p className="dz-sub">Read on your device — never uploaded. Only the pay figures are kept.</p>
         </div>
         {ocrStatus ? (
@@ -207,7 +207,7 @@ export default function PaystubTab({
         ) : null}
         <div className="mt-16" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn btn-primary" disabled={!file || !!ocrStatus} onClick={() => void readStub()}>
-            Read paystub
+            Read paycheck
           </button>
         </div>
 
@@ -263,7 +263,7 @@ export default function PaystubTab({
 
       {lines.length > 0 ? (
         <div className="card">
-          <p className="section-label">Paystub lines — check and fix</p>
+          <p className="section-label">Paycheck lines — check and fix</p>
           <table className="lines">
             <thead>
               <tr>
@@ -438,7 +438,7 @@ export default function PaystubTab({
             </div>
           ) : null}
           <button className="btn btn-accent mt-16" onClick={() => void saveStub()}>
-            Save paystub
+            Save paycheck
           </button>
         </div>
       ) : lines.length > 0 && !projectedMonth ? (
@@ -450,14 +450,14 @@ export default function PaystubTab({
             </p>
           </div>
           <button className="btn btn-accent" onClick={() => void saveStub()}>
-            Save paystub anyway
+            Save paycheck anyway
           </button>
         </div>
       ) : null}
 
       {saved.length > 0 ? (
         <div className="card">
-          <p className="section-label">Saved paystubs</p>
+          <p className="section-label">Saved paychecks</p>
           {saved.map((s) => (
             <div className="kv" key={s.id}>
               <span className="k">
