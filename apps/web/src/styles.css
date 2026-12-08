@@ -177,9 +177,9 @@ a {
 }
 
 .hero-month {
-  width: 150px;
+  width: 160px;
   padding: 6px 10px;
-  font-size: var(--fs-small);
+  font-size: 16px;
 }
 
 .hero-gross {
@@ -478,7 +478,7 @@ a {
 select.input {
   width: 100%;
   font: inherit;
-  font-size: var(--fs-body);
+  font-size: 16px; /* under 16px, iOS zooms in on focus and stays zoomed */
   color: var(--ink);
   background: var(--paper);
   border: 1px solid var(--border);
@@ -1080,7 +1080,6 @@ details.ref h4 {
 
 .hero-settings .input {
   padding: 8px 10px;
-  font-size: var(--fs-small);
 }
 
 .hero-settings .hint {
