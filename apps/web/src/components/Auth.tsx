@@ -94,11 +94,6 @@ export default function Auth({ onSignedIn }: { onSignedIn: (username: string) =>
             </>
           )}
         </p>
-      </div>
-      <p className="center small muted">
-        Your screenshots are read on your device and never uploaded. Only the
-        pay figures are saved.
-      </p>
     </div>
   );
 }
