@@ -497,7 +497,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
       {/* Upload */}
       <div className="section">
         <p className="section-label" style={{ marginBottom: 2, textAlign: 'center' }}>
-          Trip screenshots
+          Trip screenshots —
         </p>
         <p className="section-label" style={{ textAlign: 'center' }}>
           Crew Access and/or Trip Details page
