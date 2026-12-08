@@ -781,7 +781,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
 
           <div className="field-row mt-8">
             <div className="field">
-              <label>Block delay (min)</label>
+              <label>Block delay (mins)</label>
               <input
                 className="input"
                 type="number"
@@ -792,7 +792,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
               <div className="hint">Pays only at 11+ minutes (§21.J).</div>
             </div>
             <div className="field">
-              <label>Ground delay (min)</label>
+              <label>Ground delay (mins)</label>
               <input
                 className="input"
                 type="number"
@@ -803,7 +803,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
               <div className="hint">Pays only at 11+ minutes (§21.J).</div>
             </div>
             <div className="field">
-              <label>Stranded (min)</label>
+              <label>Stranded (mins)</label>
               <input
                 className="input"
                 type="number"

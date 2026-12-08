@@ -369,11 +369,11 @@ function parseFormat1(text: string): ParsedTrip {
       if (excess >= 11) {
         groundDelayMinutes += excess;
         delayNotes.push(
-          `${group[i].leg.flight} ETD +${fmtMinutes(etd)}${i > 0 && inboundEtd > 0 ? ` less inbound +${fmtMinutes(inboundEtd)}` : ''} = ${excess} min ground-delay excess`,
+          `${group[i].leg.flight} ETD +${fmtMinutes(etd)}${i > 0 && inboundEtd > 0 ? ` less inbound +${fmtMinutes(inboundEtd)}` : ''} = ${excess} mins ground-delay excess`,
         );
       } else {
         delayNotes.push(
-          `${group[i].leg.flight} ETD +${fmtMinutes(etd)}${i > 0 && inboundEtd > 0 ? ` less inbound +${fmtMinutes(inboundEtd)}` : ''} = ${excess} min excess — under the :11 gate, no ground delay (§21.J)`,
+          `${group[i].leg.flight} ETD +${fmtMinutes(etd)}${i > 0 && inboundEtd > 0 ? ` less inbound +${fmtMinutes(inboundEtd)}` : ''} = ${excess} mins excess — under the :11 gate, no ground delay (§21.J)`,
         );
       }
     }
@@ -383,7 +383,7 @@ function parseFormat1(text: string): ParsedTrip {
   }
   if (groundDelayMinutes > 0) {
     warnings.push(
-      `Ground delay ${groundDelayMinutes} min is estimated from ETD badges — payroll measures actual ground-time excess, so check the minutes against Rainmaker and correct them here if they differ.`,
+      `Ground delay ${groundDelayMinutes} mins is estimated from ETD badges — payroll measures actual ground-time excess, so check the minutes against Rainmaker and correct them here if they differ.`,
     );
   }
 
@@ -882,7 +882,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
   const groundDelayMinutes = crew.groundDelayMinutes ?? 0;
   if (groundDelayMinutes > 0) {
     derivation.push(
-      `Ground delay ${groundDelayMinutes} min estimated from Crew Access ETD badges — check against Rainmaker.`,
+      `Ground delay ${groundDelayMinutes} mins estimated from Crew Access ETD badges — check against Rainmaker.`,
     );
   }
 
