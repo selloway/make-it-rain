@@ -10,11 +10,12 @@ import Auth from './components/Auth';
 import Compare from './components/Compare';
 import Contract from './components/Contract';
 import CurrentMonth from './components/CurrentMonth';
+import Dashboard from './components/Dashboard';
 import History from './components/History';
 import PaystubTab from './components/PaystubTab';
 import { api, bidMonthOf, getToken, type MonthState, type Profile, type TripInput } from './api';
 
-type Tab = 'current' | 'compare' | 'history' | 'paystub';
+type Tab = 'dashboard' | 'current' | 'compare' | 'history' | 'paystub';
 
 const DEFAULT_PROFILE: Profile = {
   seniorityStep: null,
@@ -29,7 +30,7 @@ export default function App() {
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
   const [months, setMonths] = useState<MonthState[]>([]);
   const [bidMonth, setBidMonth] = useState(bidMonthOf(new Date()));
-  const [tab, setTab] = useState<Tab>('current');
+  const [tab, setTab] = useState<Tab>('dashboard');
   const [contractTrip, setContractTrip] = useState<TripInput | null>(null);
   const [contractRate, setContractRate] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -85,7 +86,7 @@ export default function App() {
     setUsername(null);
     setMonths([]);
     setProfile(DEFAULT_PROFILE);
-    setTab('current');
+    setTab('dashboard');
   }
 
   if (checking) {
@@ -131,6 +132,9 @@ export default function App() {
       ) : null}
 
       <nav className="tabs" aria-label="Sections">
+        <button className={`tab${tab === 'dashboard' ? ' active' : ''}`} onClick={() => setTab('dashboard')}>
+          Dashboard
+        </button>
         <button className={`tab${tab === 'current' ? ' active' : ''}`} onClick={() => setTab('current')}>
           Add a Trip
         </button>
@@ -145,6 +149,14 @@ export default function App() {
         </button>
       </nav>
 
+      {tab === 'dashboard' ? (
+        <Dashboard
+          months={months}
+          bidMonth={bidMonth}
+          onBidMonthChange={setBidMonth}
+          onAddTrip={() => setTab('current')}
+        />
+      ) : null}
       {tab === 'current' ? (
         <CurrentMonth
           profile={profile}
