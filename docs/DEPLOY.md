@@ -49,14 +49,19 @@ Check/confirm these in the dashboard afterwards:
 | `make-it-rain-api` | `NODE_ENV` | `production` (set by `render.yaml`) |
 | `make-it-rain-api` | `DATABASE_URL` | auto-filled from `make-it-rain-db` |
 | `make-it-rain-api` | `FRONTEND_URL` | the static site URL, e.g. `https://make-it-rain-web.onrender.com` — **update this to the real URL Render assigns** (the value in `render.yaml` is a placeholder guess). If it is wrong, the web UI's API calls will be blocked by CORS. |
-| `make-it-rain-web` | `VITE_API_URL` | the API URL, e.g. `https://make-it-rain-api.onrender.com` — only needed once the web UI (Phase 2 workstream C) reads it; see `apps/web` for the current wiring. |
+| `make-it-rain-web` | `VITE_API_URL` | `https://make-it-rain-api.onrender.com/api` (set by `render.yaml`; note the `/api` suffix — the API routes mount under it). Baked into the web build at build time, so if Render assigns the API a different name, update this and let the static site rebuild. |
 
 After changing an env var, Render redeploys the service automatically.
 
-## Step 5 — Run the database migration
+## Step 5 — Database migration (automatic)
 
-The tables do not exist until the migration runs. From your own
-computer (with this repo checked out):
+The API runs the migrations itself on startup whenever `DATABASE_URL`
+is set, so a fresh Blueprint deploy creates its tables with no manual
+step. The migration is idempotent — every boot re-runs it safely. (It
+was verified locally against a fresh PostgreSQL 16 database, twice in
+a row, on Dec 8, 2026.)
+
+Manual fallback, from your own computer with this repo checked out:
 
 ```bash
 cd standalone

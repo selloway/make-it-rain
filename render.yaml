@@ -36,6 +36,13 @@ services:
     runtime: static
     buildCommand: npm install && npm run build:web
     staticPublishPath: apps/web/dist
+    envVars:
+      # Baked into the web build (Vite reads it at build time). Must be
+      # the API service URL including the /api path the routes mount
+      # under. If Render assigns the API a different name, update this
+      # in the dashboard; the change triggers a rebuild.
+      - key: VITE_API_URL
+        value: https://make-it-rain-api.onrender.com/api
     routes:
       - type: rewrite
         source: /*
