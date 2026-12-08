@@ -166,8 +166,8 @@ export default function CurrentMonth(props: CurrentMonthProps) {
   const { profile, months, bidMonth, onBidMonthChange, onProfileChange, onRefresh, onTripLoaded } = props;
   const month = months.find((m) => m.bidMonth === bidMonth) ?? null;
 
-  const [files, setFiles] = useState<File[]>([]);
-  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+  const [items, setItems] = useState<{ file: File; url: string | null }[]>([]);
+  const files = items.map((i) => i.file);
   const [ocrStatus, setOcrStatus] = useState<string | null>(null);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [ocrError, setOcrError] = useState<string | null>(null);
@@ -265,16 +265,34 @@ export default function CurrentMonth(props: CurrentMonthProps) {
   }, [month]);
 
   function pickFiles(list: FileList | File[] | null) {
-    const next = list ? Array.from(list) : [];
-    setFiles(next);
     setParsed(null);
     setForm(null);
     setOcrError(null);
     setSavedNote(null);
-    previewUrls.forEach((u) => URL.revokeObjectURL(u));
-    setPreviewUrls(
-      next.filter((f) => f.type.startsWith('image/')).map((f) => URL.createObjectURL(f)),
-    );
+    if (!list) {
+      items.forEach((i) => i.url && URL.revokeObjectURL(i.url));
+      setItems([]);
+      return;
+    }
+    // Append to the current selection (deduped), so a second pick adds
+    // the other page instead of replacing the first.
+    const seen = new Set(items.map((i) => `${i.file.name}|${i.file.size}|${i.file.lastModified}`));
+    const added = Array.from(list)
+      .filter((f) => !seen.has(`${f.name}|${f.size}|${f.lastModified}`))
+      .map((file) => ({
+        file,
+        url: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+      }));
+    setItems([...items, ...added]);
+  }
+
+  function removeFile(index: number) {
+    const item = items[index];
+    if (item?.url) URL.revokeObjectURL(item.url);
+    setItems(items.filter((_, i) => i !== index));
+    setParsed(null);
+    setForm(null);
+    setOcrError(null);
   }
 
   async function readScreenshots() {
@@ -409,24 +427,36 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             type="file"
             accept="image/*,.pdf"
             multiple
-            onChange={(e) => pickFiles(e.target.files)}
+            onChange={(e) => {
+              pickFiles(e.target.files);
+              e.target.value = '';
+            }}
           />
           <p className="dz-title">
-            {files.length > 0
-              ? files.map((f) => f.name).join(' + ')
-              : 'Drop trip screenshots here'}
+            {files.length > 0 ? 'Add another screenshot' : 'Drop trip screenshots here'}
           </p>
           <p className="dz-sub">
             or tap to choose. One screenshot works — add both pages for a premium trip. Read on
             your device, never uploaded.
           </p>
         </div>
-        {previewUrls.length > 0 ? (
-          <div className="preview">
-            {previewUrls.map((u) => (
-              <img key={u} src={u} alt="Trip screenshot preview" />
+        {items.length > 0 ? (
+          <ul className="file-list">
+            {items.map((item, i) => (
+              <li key={`${item.file.name}|${item.file.size}|${item.file.lastModified}`}>
+                {item.url ? <img src={item.url} alt="" className="file-thumb" /> : null}
+                <span className="file-name">{item.file.name}</span>
+                <button
+                  type="button"
+                  className="file-remove"
+                  aria-label={`Remove ${item.file.name}`}
+                  onClick={() => removeFile(i)}
+                >
+                  ✕
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
         ) : null}
         {ocrStatus ? (
           <>
