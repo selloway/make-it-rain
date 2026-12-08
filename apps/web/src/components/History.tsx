@@ -116,6 +116,16 @@ export default function History({
                     Trip {trip.tripNumber}
                     {trip.premiumMultiplier > 1 ? ` · ${trip.premiumMultiplier}x` : ''}
                     <span className="small muted"> · {fmtDate(trip.tripDate)}</span>
+                    {trip.details && trip.details.legs.length > 0 ? (
+                      <span className="small muted" style={{ display: 'block', marginTop: 2 }}>
+                        {trip.details.legs
+                          .map((l) => `${l.flight} ${l.from}→${l.to} ${l.depart}–${l.arrive}${l.pos && l.pos !== 'FB' ? ` (${l.pos})` : ''}`)
+                          .join(' · ')}
+                        {trip.details.layovers.length > 0
+                          ? ` · layover ${trip.details.layovers.join(', ')}`
+                          : ''}
+                      </span>
+                    ) : null}
                   </span>
                   <strong>{fmtCents(trip.totalCents)}</strong>
                 </div>

@@ -153,6 +153,7 @@ interface TripRecord {
   strandedMinutes: number;
   totalCents: number;
   lines: PayLine[];
+  details: TripDetails | null;
 }
 
 interface CreditRecord {
@@ -185,7 +186,7 @@ const TRIP_COLUMNS = `t.id, t.month_id, to_char(t.trip_date, 'YYYY-MM-DD') AS tr
   t.trip_number, t.base_tfp, t.mpr_top_up_tfp, t.sits, t.boardings,
   t.tafb_minutes, t.premium_multiplier, t.premium_base_tfp, t.a_pay_tfp,
   t.intl_tfp, t.reserve_flown_tfp, t.block_delay_minutes,
-  t.ground_delay_minutes, t.stranded_minutes, t.total_cents, t.lines`;
+  t.ground_delay_minutes, t.stranded_minutes, t.total_cents, t.lines, t.details`;
 
 function toTripRecord(row: QueryResultRow): TripRecord {
   return {
@@ -208,6 +209,7 @@ function toTripRecord(row: QueryResultRow): TripRecord {
     strandedMinutes: Number(row.stranded_minutes),
     totalCents: Number(row.total_cents),
     lines: (row.lines ?? []) as PayLine[],
+    details: (row.details ?? null) as TripDetails | null,
   };
 }
 
@@ -259,6 +261,13 @@ async function tripRowForUser(pool: Pool, userId: string, tripId: string) {
 
 // ------------------------------------------------------------ trip pricing
 
+interface TripDetails {
+  legs: { flight: string; from: string; to: string; depart: string; arrive: string; pos: string }[];
+  layovers: string[];
+  dutyMinutes: number | null;
+  tripDays: number | null;
+}
+
 interface ParsedTripInput {
   tripNumber: string;
   tripDate: string;
@@ -275,6 +284,7 @@ interface ParsedTripInput {
   blockDelayMinutes: number;
   groundDelayMinutes: number;
   strandedMinutes: number;
+  details: TripDetails | null;
 }
 
 /** Parse a trip body (camelCase or snake_case) — the ParsedTrip pay fields. */
@@ -317,7 +327,30 @@ function parseTripBody(body: unknown): ParsedTripInput {
       pick(body, 'strandedMinutes', 'stranded_minutes'),
       'strandedMinutes',
     ),
+    details: parseTripDetails(body.details),
   };
+}
+
+/** Whitelist trip details — legs/layovers only, never names or free text. */
+function parseTripDetails(raw: unknown): TripDetails | null {
+  if (!isRecord(raw)) return null;
+  const str = (v: unknown, max = 12) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const legs = Array.isArray(raw.legs)
+    ? raw.legs.slice(0, 20).filter(isRecord).map((l) => ({
+        flight: str(l.flight),
+        from: str(l.from, 4),
+        to: str(l.to, 4),
+        depart: str(l.depart, 5),
+        arrive: str(l.arrive, 5),
+        pos: str(l.pos, 4),
+      }))
+    : [];
+  const layovers = Array.isArray(raw.layovers)
+    ? raw.layovers.slice(0, 10).map((x) => str(x, 4)).filter(Boolean)
+    : [];
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  if (legs.length === 0 && layovers.length === 0) return null;
+  return { legs, layovers, dutyMinutes: num(raw.dutyMinutes), tripDays: num(raw.tripDays) };
 }
 
 function priceTrip(input: ParsedTripInput, rate: number): { totalCents: number; lines: PayLine[] } {
@@ -368,6 +401,7 @@ async function insertTrip(
     input.strandedMinutes,
     totalCents,
     JSON.stringify(lines),
+    input.details ? JSON.stringify(input.details) : null,
   ];
   // Re-uploading a trip (e.g. after it completes and delay pay lands)
   // updates the saved copy instead of duplicating it. Same trip number
@@ -383,8 +417,8 @@ async function insertTrip(
          premium_base_tfp = $10, a_pay_tfp = $11, intl_tfp = $12,
          reserve_flown_tfp = $13, block_delay_minutes = $14,
          ground_delay_minutes = $15, stranded_minutes = $16,
-         total_cents = $17, lines = $18, updated_at = now()
-       WHERE id = $19
+         total_cents = $17, lines = $18, details = COALESCE($19, details), updated_at = now()
+       WHERE id = $20
        RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
       [...values, existing.rows[0].id],
     );
@@ -394,8 +428,8 @@ async function insertTrip(
     `INSERT INTO trips (month_id, trip_number, trip_date, base_tfp, mpr_top_up_tfp,
        sits, boardings, tafb_minutes, premium_multiplier, premium_base_tfp,
        a_pay_tfp, intl_tfp, reserve_flown_tfp, block_delay_minutes,
-       ground_delay_minutes, stranded_minutes, total_cents, lines)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+       ground_delay_minutes, stranded_minutes, total_cents, lines, details)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
      RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
     values,
   );

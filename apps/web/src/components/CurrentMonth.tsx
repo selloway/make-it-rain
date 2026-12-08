@@ -15,6 +15,7 @@ import {
   api,
   bidMonthLabel,
   bidMonthOf,
+  detailsFromParsed,
   fmtCents, fmtDate,
   fmtMinutes,
   type MonthState,
@@ -371,7 +372,10 @@ export default function CurrentMonth(props: CurrentMonthProps) {
     setSaveError(null);
     try {
       const ensured = await api.ensureMonth(bidMonth, rate, month?.netPct ?? profile.netPct);
-      const saved = await api.addTrip(ensured.id, formToTripInput(form, rate));
+      const saved = await api.addTrip(ensured.id, {
+        ...formToTripInput(form, rate),
+        details: parsed ? detailsFromParsed(parsed) : null,
+      });
       setSavedNote(
         saved.updated
           ? `Trip ${form.tripNumber || ''} updated in ${bidMonthLabel(bidMonth)} — replaced the earlier copy, no duplicate.`

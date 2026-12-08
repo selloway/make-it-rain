@@ -11,7 +11,9 @@ import { useMemo, useRef, useState } from 'react';
 import { calculateTripPay, getStepRate, stepForDate } from '@make-it-rain/pay-engine';
 import { mergeParsedTrips, parseTripText, type ParsedTrip } from '@make-it-rain/parser';
 import { readFile } from '../ocr';
-import { api, fmtCents, fmtDate, type MonthState, type Profile } from '../api';
+import { api, fmtCents, fmtDate, type MonthState, type Profile,
+  detailsFromParsed,
+} from '../api';
 
 type SortKey = 'perAway' | 'total' | 'perDuty' | 'tfpPerDay';
 
@@ -134,7 +136,7 @@ export default function Compare({
     const bidMonth = c.trip.tripDate.slice(0, 7);
     const existing = months.find((m) => m.bidMonth === bidMonth);
     const month = existing ?? (await api.ensureMonth(bidMonth, c.rate, profile.netPct));
-    const saved = await api.addTrip(month.id, c.trip);
+    const saved = await api.addTrip(month.id, { ...c.trip, details: detailsFromParsed(c.trip) });
     setCandidates((prev) =>
       prev.map((x) =>
         x.key === c.key

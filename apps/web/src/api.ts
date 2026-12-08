@@ -57,6 +57,7 @@ export interface TripRecord {
   strandedMinutes: number;
   totalCents: number;
   lines: PayLine[];
+  details?: TripDetails | null;
   /** True when the save updated an existing copy of the same trip. */
   updated?: boolean;
 }
@@ -116,6 +117,29 @@ export interface PaystubRecord {
   totalNetCents: number | null;
 }
 
+export interface TripDetails {
+  legs: { flight: string; from: string; to: string; depart: string; arrive: string; pos: string }[];
+  layovers: string[];
+  dutyMinutes: number | null;
+  tripDays: number | null;
+}
+
+export function detailsFromParsed(p: {
+  legs: { flight: string; from: string; to: string; depart: string; arrive: string; pos: string }[];
+  layovers: string[];
+  dutyMinutes: number | null;
+  tripDays: number | null;
+}): TripDetails {
+  return {
+    legs: p.legs.map((l) => ({
+      flight: l.flight, from: l.from, to: l.to, depart: l.depart, arrive: l.arrive, pos: l.pos,
+    })),
+    layovers: p.layovers,
+    dutyMinutes: p.dutyMinutes,
+    tripDays: p.tripDays,
+  };
+}
+
 export interface TripInput {
   tripNumber: string;
   tripDate: string;
@@ -133,6 +157,7 @@ export interface TripInput {
   groundDelayMinutes?: number;
   strandedMinutes?: number;
   reassignment?: { actualFlyingTfp: number; scheduledFlyingTfp: number } | null;
+  details?: TripDetails | null;
 }
 
 class ApiError extends Error {
