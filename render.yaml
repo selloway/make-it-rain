@@ -49,3 +49,7 @@ databases:
   - name: make-it-rain-db
     plan: 0.1c-256mb
     postgresMajorVersion: "16"
+    # Storage is $0.30/GB/mo and Render defaults to 15 GB ($4.50/mo).
+    # 1 GB holds years of trip/paystub rows; disk can grow later but
+    # never shrink, so start small.
+    diskSizeGB: 1
