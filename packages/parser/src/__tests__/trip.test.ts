@@ -262,3 +262,27 @@ describe('Two trips uploaded together — error, not a silent pick', () => {
     );
   });
 });
+
+describe('Roster screenshot with neighbors peeking in (Dec 8, 2026)', () => {
+  it('parses the expanded trip, ignoring FWP above and next trip below', () => {
+    const text = `Roster
+1057340
+Dec 09 08:07 - Dec 12 11:59
+FWP Stn
+75:52h ANC
+${TRIP_40033_FORMAT1}
+Dec 19 15:12 - Dec 20 14:59 (2d)
+Trip
+40339
+Pos Stn Layovers
+FC ANC SEA
+12:01h`;
+    const parsed = parseTripText(text);
+    expect(parsed.tripNumber).toBe('40033');
+    expect(parsed.tripDate).toBe('2026-12-16');
+    expect(parsed.headlineTfp).toBe(12.5);
+    expect(parsed.boardings).toBe(3);
+    expect(parsed.legs.map((l) => l.flight)).toEqual(['AS 55', 'AS 55', 'QX 2302', 'AS 216']);
+    expect(calculateTripPay({ ...parsed, rate: RATE_NOV_2026 }).total).toBe(620.05);
+  });
+});

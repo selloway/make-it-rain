@@ -155,7 +155,20 @@ function parseFormat1(text: string): ParsedTrip {
     throw new Error('Could not read this trip screenshot: no date/time range found.');
   }
 
-  const header = ranges[0].match;
+  // The expanded trip's header block is the one carrying CR/TFP. A
+  // roster screenshot can show other items above (FWP, another trip)
+  // and the next trip's header below — anchor on the expanded trip,
+  // not simply the first range on screen.
+  let headerIdx = 0;
+  for (let i = 0; i < ranges.length; i++) {
+    const blockEnd = i + 1 < ranges.length ? ranges[i + 1].index : text.length;
+    if (/CR\s*\/\s*TFP/i.test(text.slice(ranges[i].index, blockEnd))) {
+      headerIdx = i;
+      break;
+    }
+  }
+
+  const header = ranges[headerIdx].match;
   const startMonth = MONTHS[header[1].toLowerCase()];
   const startDay = Number(header[2]);
   const startHhmm = header[3];
@@ -172,9 +185,9 @@ function parseFormat1(text: string): ParsedTrip {
     `TAFB = ${header[1]} ${startDay} ${startHhmm} → ${header[4]} ${endDay} ${endHhmm} = ${fmtMinutes(tafbMinutes)}.`,
   );
 
-  // Header block: everything before the first leg range.
-  const headerEnd = ranges.length > 1 ? ranges[1].index : text.length;
-  const headerText = text.slice(0, headerEnd);
+  // Header block: from the header range to the first leg range.
+  const headerEnd = headerIdx + 1 < ranges.length ? ranges[headerIdx + 1].index : text.length;
+  const headerText = text.slice(ranges[headerIdx].index, headerEnd);
 
   const tripMatch = headerText.match(/Trip[^0-9]{0,40}?(\d{4,6})/);
   if (!tripMatch) {
@@ -212,13 +225,16 @@ function parseFormat1(text: string): ParsedTrip {
     derivation.push('No premium flag on this trip (1x).');
   }
 
-  // Leg / layover blocks.
+  // Leg / layover blocks after the header. Stop at the next roster
+  // item's header row (contains "Stn", no flight leg) — e.g. the next
+  // trip peeking in at the bottom of the screenshot.
   const blocks: F1Block[] = [];
-  for (let i = 1; i < ranges.length; i++) {
+  for (let i = headerIdx + 1; i < ranges.length; i++) {
     const r = ranges[i].match;
     const bodyStart = r.index + r[0].length;
     const bodyEnd = i + 1 < ranges.length ? ranges[i + 1].index : text.length;
     const body = text.slice(bodyStart, bodyEnd);
+    if (/\bStn\b/.test(body) && !/\b(?:AS|QX|OO|QX|DH|FDHNN)\s*\d/.test(body)) break;
     const sm = MONTHS[r[1].toLowerCase()];
     const sd = Number(r[2]);
     blocks.push({
