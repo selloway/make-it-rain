@@ -1,0 +1,47 @@
+# Render deployment (Phase 2 — not live yet)
+# Domain: makeitrainpay.com (NOT purchased yet — do not buy until Sera approves
+# and supplies payment). No service here is created until Phase 2 runs `render`
+# with this file, or the dashboard is used.
+#
+# Costs (ballparks from the Dec 7 hosting plan, re-check at signup):
+#   api web service  ~$7/mo  (Node, always-on)
+#   postgres         ~$6/mo
+#   static web site  $0      (Vite build)
+#   domain           ~$11.81/yr (Porkbun, makeitrainpay.com — available)
+
+services:
+  - type: web
+    name: make-it-rain-api
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npm run build:api
+    startCommand: npm run start --workspace=@make-it-rain/api
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: make-it-rain-db
+          property: connectionString
+      # Origin the API allows in CORS. Set to the Render static site URL
+      # (e.g. https://make-it-rain-web.onrender.com) once the Blueprint
+      # exists; until then the placeholder below must be replaced in the
+      # Render dashboard. Local dev default is http://localhost:5173.
+      - key: FRONTEND_URL
+        value: https://make-it-rain-web.onrender.com
+    healthCheckPath: /health
+
+  - type: web
+    name: make-it-rain-web
+    runtime: static
+    buildCommand: npm install && npm run build:web
+    staticPublishPath: apps/web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+databases:
+  - name: make-it-rain-db
+    plan: starter
+    postgresMajorVersion: "16"

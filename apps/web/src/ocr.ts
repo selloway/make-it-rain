@@ -1,0 +1,70 @@
+/**
+ * Make It Rain — on-device screenshot reading.
+ *
+ * Runs entirely in the browser: the image (or a PDF rendered to images)
+ * is read with Tesseract.js and the text is handed to the parser package.
+ * Nothing is uploaded — the screenshot never leaves the device. The
+ * Tesseract worker and language data load from a CDN on first use, so
+ * reading needs network the first time; afterwards it is cached.
+ * OCR on a real screenshot is still unproven — the review step exists
+ * precisely so misreads can be fixed before anything is saved.
+ */
+import { createWorker } from 'tesseract.js';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import workerSrc from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
+
+export type OcrProgress = (status: string, progress: number) => void;
+
+async function readImageBlob(blob: Blob, onProgress?: OcrProgress): Promise<string> {
+  const worker = await createWorker('eng', undefined, {
+    logger: (m) => {
+      if (onProgress && m.status === 'recognizing text') onProgress('Reading text…', m.progress);
+    },
+  });
+  try {
+    onProgress?.('Reading text…', 0);
+    const { data } = await worker.recognize(blob);
+    return data.text ?? '';
+  } finally {
+    await worker.terminate();
+  }
+}
+
+/** Read a screenshot image file (jpg/png/webp) into OCR text. */
+export async function readImageFile(file: File, onProgress?: OcrProgress): Promise<string> {
+  onProgress?.('Loading reader…', 0);
+  return readImageBlob(file, onProgress);
+}
+
+/** Read a PDF paystub/roster: render each page to an image, OCR it, join. */
+export async function readPdfFile(file: File, onProgress?: OcrProgress): Promise<string> {
+  onProgress?.('Opening PDF…', 0);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+  const pages: string[] = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    onProgress?.(`Reading page ${p} of ${pdf.numPages}…`, (p - 1) / pdf.numPages);
+    const page = await pdf.getPage(p);
+    const viewport = page.getViewport({ scale: 2 });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Could not render the PDF page.');
+    await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('Could not render the PDF page.');
+    pages.push(await readImageBlob(blob, onProgress));
+  }
+  return pages.join('\n');
+}
+
+/** Read a screenshot or PDF file into OCR text, by extension. */
+export async function readFile(file: File, onProgress?: OcrProgress): Promise<string> {
+  if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+    return readPdfFile(file, onProgress);
+  }
+  return readImageFile(file, onProgress);
+}

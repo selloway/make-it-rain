@@ -1,0 +1,170 @@
+/**
+ * Make It Rain — app shell.
+ *
+ * Sign-in gate, tab navigation, and the shared state (profile + saved
+ * months) every tab reads from. The Contract tab follows the trip in the
+ * calculator, or the most recent saved trip that month.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Auth from './components/Auth';
+import Contract from './components/Contract';
+import CurrentMonth from './components/CurrentMonth';
+import History from './components/History';
+import PaystubTab from './components/PaystubTab';
+import { api, bidMonthOf, getToken, type MonthState, type Profile, type TripInput } from './api';
+
+type Tab = 'current' | 'history' | 'contract' | 'paystub';
+
+const DEFAULT_PROFILE: Profile = {
+  seniorityStep: null,
+  customRate: null,
+  netPctMode: 'preset',
+  netPct: 60,
+};
+
+export default function App() {
+  const [username, setUsername] = useState<string | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
+  const [months, setMonths] = useState<MonthState[]>([]);
+  const [bidMonth, setBidMonth] = useState(bidMonthOf(new Date()));
+  const [tab, setTab] = useState<Tab>('current');
+  const [contractTrip, setContractTrip] = useState<TripInput | null>(null);
+  const [contractRate, setContractRate] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const contractKeyRef = useRef('');
+
+  const refresh = useCallback(async () => {
+    const state = await api.getState();
+    setProfile(state.profile);
+    setMonths(state.months);
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      if (!getToken()) {
+        setChecking(false);
+        return;
+      }
+      try {
+        const me = await api.me();
+        setUsername(me.username);
+        await refresh();
+      } catch {
+        setUsername(null);
+      } finally {
+        setChecking(false);
+      }
+    })();
+  }, [refresh]);
+
+  // Guarded: CurrentMonth reports its trip on every render; only store
+  // it when it actually changed, or the two components ping-pong.
+  const handleTripLoaded = useCallback((trip: TripInput | null, rate: number) => {
+    const key = JSON.stringify([trip, rate]);
+    if (key !== contractKeyRef.current) {
+      contractKeyRef.current = key;
+      setContractTrip(trip);
+      setContractRate(rate);
+    }
+  }, []);
+
+  async function handleSignedIn(name: string) {
+    setUsername(name);
+    setLoadError(null);
+    try {
+      await refresh();
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Could not load your saved months.');
+    }
+  }
+
+  async function handleSignOut() {
+    await api.signout();
+    setUsername(null);
+    setMonths([]);
+    setProfile(DEFAULT_PROFILE);
+    setTab('current');
+  }
+
+  if (checking) {
+    return (
+      <div className="app">
+        <p className="muted center" style={{ marginTop: 80 }}>
+          Loading…
+        </p>
+      </div>
+    );
+  }
+
+  if (!username) {
+    return (
+      <div className="app">
+        <Auth onSignedIn={(name) => void handleSignedIn(name)} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="app">
+      <header className="app-header">
+        <div className="brand">
+          <img src="/logo.webp" alt="Make It Rain logo" className="logo-mark" />
+          <h1 className="app-title">
+            Make It <span className="rain">Rain</span>
+          </h1>
+        </div>
+        <span className="account">
+          Signed in as {username}
+          <button type="button" onClick={() => void handleSignOut()}>
+            Sign out
+          </button>
+        </span>
+      </header>
+      <p className="app-sub">Alaska Airlines flight attendant pay, from screenshot to paycheck.</p>
+
+      {loadError ? (
+        <div className="notice notice-error">
+          <p>{loadError}</p>
+        </div>
+      ) : null}
+
+      <nav className="tabs" aria-label="Sections">
+        <button className={`tab${tab === 'current' ? ' active' : ''}`} onClick={() => setTab('current')}>
+          Current Month
+        </button>
+        <button className={`tab${tab === 'history' ? ' active' : ''}`} onClick={() => setTab('history')}>
+          History
+        </button>
+        <button className={`tab${tab === 'contract' ? ' active' : ''}`} onClick={() => setTab('contract')}>
+          Contract
+        </button>
+        <button className={`tab${tab === 'paystub' ? ' active' : ''}`} onClick={() => setTab('paystub')}>
+          Paystub
+        </button>
+      </nav>
+
+      {tab === 'current' ? (
+        <CurrentMonth
+          profile={profile}
+          months={months}
+          bidMonth={bidMonth}
+          onBidMonthChange={setBidMonth}
+          onProfileChange={setProfile}
+          onRefresh={refresh}
+          onTripLoaded={handleTripLoaded}
+        />
+      ) : null}
+      {tab === 'history' ? (
+        <History
+          onOpenMonth={(m) => {
+            setBidMonth(m);
+            setTab('current');
+          }}
+        />
+      ) : null}
+      {tab === 'contract' ? <Contract trip={contractTrip} rate={contractRate} /> : null}
+      {tab === 'paystub' ? <PaystubTab months={months} /> : null}
+    </div>
+  );
+}

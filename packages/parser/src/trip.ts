@@ -1,0 +1,664 @@
+/**
+ * Make It Rain — trip screenshot parser (Phase 2 contract §3).
+ *
+ * Format 1 (app view) is primary: header date range, Trip number, Pos,
+ * headline CR/TFP, per-leg times/flights/routes/Pos/block, layover rows.
+ * Format 2 (roster PDF text) is detected by "Roster Trip Information" /
+ * "Trip Summary" (or "Duty Summary") and parsed instead: it prints
+ * per-leg CR/TFP plus per-day duty summaries and a trip summary, so its
+ * printed totals win over format-1 derivation.
+ *
+ * Rules (from ~/workspace/fa-pay-app/spec.md — implemented, not re-derived):
+ * - Headline CR/TFP includes sit + boarding TFP.
+ *   Base = headline − sit TFP − boarding TFP.
+ * - Boardings = working legs only; a leg is a deadhead when Pos == "DH"
+ *   or its segment code contains "DH" (FDHNN included). FDHNN is a
+ *   DECLINED deadhead ("deadhead not needed"), still paid as flown: its
+ *   credited TFP goes into base TFP. Never estimate an FDHNN leg from
+ *   hours. Never label it a surface deadhead. The hours estimate
+ *   (§21.L 0.75 TFP/hr) is ONLY for a true surface deadhead whose
+ *   printed credit is unavailable.
+ * - Sits = ground time > 2:00 between flights in a duty period (§21.T).
+ * - TAFB = header start to header end.
+ * - Premium flag: green digit top-right in format 1 ("2" = 2x); format 2
+ *   has no flag — premium multiplier defaults to 1 unless the user sets it.
+ * - A-pay: Pos == "FA" per leg; A-pay base = TFP of legs where Pos is FA.
+ * - The parser ignores a "Crews on trip" section (names) and any name/ID
+ *   text. It returns pay fields only — never names.
+ * - OCR noise is normalized only inside numeric fields (see numbers.ts).
+ */
+
+import {
+  absoluteMinutes,
+  cleanNumber,
+  fmtMinutes,
+  isoDate,
+  MONTHS,
+  monthName,
+  parseClock,
+  roundTfp,
+} from './numbers.js';
+import type { ParsedLeg, ParsedTrip } from './types.js';
+
+const MONTH_RE = '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
+const TIME_RANGE_RE = new RegExp(
+  `${MONTH_RE}\\s+(\\d{1,2})\\s+(\\d{1,2}:\\d{2})\\s*-\\s*${MONTH_RE}\\s+(\\d{1,2})\\s+(\\d{1,2}:\\d{2})`,
+  'g',
+);
+
+export function parseTripText(text: string): ParsedTrip {
+  // Privacy: never parse names. The roster's "Crews on trip" section is
+  // names only — drop it (and anything after it) before parsing.
+  const cutAt = text.search(/crews on trip/i);
+  const clean = (cutAt >= 0 ? text.slice(0, cutAt) : text).trim();
+
+  if (/roster trip information/i.test(clean) || /trip summary/i.test(clean) || /duty summary/i.test(clean)) {
+    return parseFormat2(clean);
+  }
+  return parseFormat1(clean);
+}
+
+// ---------------------------------------------------------------------------
+// Shared assembly
+// ---------------------------------------------------------------------------
+
+interface TripParts {
+  tripNumber: string;
+  tripDate: string;
+  headlineTfp: number;
+  sitTfp: number;
+  boardingTfp: number;
+  sits: number;
+  boardings: number;
+  tafbMinutes: number;
+  baseTfp: number;
+  mprTopUpTfp: number;
+  premiumMultiplier: 1 | 1.5 | 2 | 2.5 | 3;
+  /**
+   * Explicit premium base, when derivable. `undefined` means "not
+   * derivable from this screenshot" — the engine then defaults to
+   * base − MPR top-up (TripInput's type is `number | undefined`, so
+   * null is not representable here; the API maps undefined → null
+   * when storing a TripRecord).
+   */
+  premiumBaseTfp: number | undefined;
+  aPayTfp: number;
+  legs: ParsedLeg[];
+  derivation: string[];
+  warnings: string[];
+}
+
+function assemble(parts: TripParts): ParsedTrip {
+  return {
+    tripNumber: parts.tripNumber,
+    tripDate: parts.tripDate,
+    // The rate is NOT printed on a trip screenshot. The caller (API/UI)
+    // sets it from the month's rate before pricing with calculateTripPay;
+    // 0 fails loud in the engine instead of silently pricing at $0.
+    rate: 0,
+    baseTfp: parts.baseTfp,
+    mprTopUpTfp: parts.mprTopUpTfp,
+    sits: parts.sits,
+    boardings: parts.boardings,
+    tafbMinutes: parts.tafbMinutes,
+    premiumMultiplier: parts.premiumMultiplier,
+    premiumBaseTfp: parts.premiumBaseTfp,
+    aPayTfp: parts.aPayTfp,
+    legs: parts.legs,
+    headlineTfp: parts.headlineTfp,
+    sitTfp: parts.sitTfp,
+    boardingTfp: parts.boardingTfp,
+    derivation: parts.derivation,
+    warnings: parts.warnings,
+  };
+}
+
+/** Year printed anywhere in the text, else the current year (flagged). */
+function pickYear(text: string, warnings: string[]): { year: number; assumed: boolean } {
+  const match = text.match(/\b(20\d{2})\b/);
+  if (match) return { year: Number(match[1]), assumed: false };
+  const year = new Date().getFullYear();
+  warnings.push(
+    `Trip year is not printed on this screenshot — assumed ${year}. Check the trip date.`,
+  );
+  return { year, assumed: true };
+}
+
+// ---------------------------------------------------------------------------
+// Format 1 — app view
+// ---------------------------------------------------------------------------
+
+interface F1Block {
+  /** Absolute start/end of the segment, when parseable. */
+  startAbs: number | null;
+  endAbs: number | null;
+  startMon: string;
+  startDay: number;
+  startHhmm: string;
+  endHhmm: string;
+  body: string;
+}
+
+function parseFormat1(text: string): ParsedTrip {
+  const derivation: string[] = [];
+  const warnings: string[] = [];
+  const { year } = pickYear(text, warnings);
+
+  // Header range + leg/layover ranges, in order. The first range is the
+  // trip header; every later range starts a leg or layover block.
+  const ranges: { match: RegExpExecArray; index: number }[] = [];
+  TIME_RANGE_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = TIME_RANGE_RE.exec(text)) !== null) {
+    ranges.push({ match: m, index: m.index });
+  }
+  if (ranges.length === 0) {
+    throw new Error('Could not read this trip screenshot: no date/time range found.');
+  }
+
+  const header = ranges[0].match;
+  const startMonth = MONTHS[header[1].toLowerCase()];
+  const startDay = Number(header[2]);
+  const startHhmm = header[3];
+  const endMonth = MONTHS[header[4].toLowerCase()];
+  const endDay = Number(header[5]);
+  const endHhmm = header[6];
+  const startAbs = absoluteMinutes(year, startMonth, startDay, startHhmm);
+  const endAbs = absoluteMinutes(year, endMonth, endDay, endHhmm);
+  if (startAbs === null || endAbs === null || endAbs <= startAbs) {
+    throw new Error('Could not read this trip screenshot: header date range does not parse.');
+  }
+  const tafbMinutes = endAbs - startAbs;
+  derivation.push(
+    `TAFB = ${header[1]} ${startDay} ${startHhmm} → ${header[4]} ${endDay} ${endHhmm} = ${fmtMinutes(tafbMinutes)}.`,
+  );
+
+  // Header block: everything before the first leg range.
+  const headerEnd = ranges.length > 1 ? ranges[1].index : text.length;
+  const headerText = text.slice(0, headerEnd);
+
+  const tripMatch = headerText.match(/Trip[^0-9]{0,40}?(\d{4,6})/);
+  if (!tripMatch) {
+    throw new Error('Could not read this trip screenshot: trip number not found.');
+  }
+  const tripNumber = tripMatch[1];
+
+  const headlineMatch = headerText.match(/CR\s*\/\s*TFP\s*([0-9OolI$Ss,]+\.?[0-9OolI$Ss]*)/i);
+  if (!headlineMatch) {
+    throw new Error('Could not read this trip screenshot: headline CR/TFP not found.');
+  }
+  const headlineTfp = cleanNumber(headlineMatch[1]);
+  if (headlineTfp === null) {
+    throw new Error('Could not read this trip screenshot: headline CR/TFP does not parse.');
+  }
+  derivation.push(`Headline CR/TFP ${headlineTfp} as printed (includes sit + boarding TFP).`);
+
+  // Header Pos: "FD ANC GEG" — two-letter position + home + layover station.
+  const posMatch = headerText.match(/\b([A-Z]{2})\s+[A-Z]{3}\s+[A-Z]{3}\b/);
+  const headerPos = posMatch ? posMatch[1] : '';
+
+  // Premium flag: a bare digit line (1.5 / 2 / 2.5 / 3) in the header
+  // region — the green digit top-right on the app view. The trip number
+  // itself is 4–6 digits, so it can never match this pattern.
+  let premiumMultiplier: 1 | 1.5 | 2 | 2.5 | 3 = 1;
+  for (const line of headerText.split('\n')) {
+    const flag = line.match(/^\s*(1\.5|2|2\.5|3)\s*x?\s*$/);
+    if (flag) {
+      premiumMultiplier = Number(flag[1]) as 1.5 | 2 | 2.5 | 3;
+      derivation.push(`Premium flag ${premiumMultiplier}x read from the top-right indicator.`);
+      break;
+    }
+  }
+  if (premiumMultiplier === 1) {
+    derivation.push('No premium flag on this trip (1x).');
+  }
+
+  // Leg / layover blocks.
+  const blocks: F1Block[] = [];
+  for (let i = 1; i < ranges.length; i++) {
+    const r = ranges[i].match;
+    const bodyStart = r.index + r[0].length;
+    const bodyEnd = i + 1 < ranges.length ? ranges[i + 1].index : text.length;
+    const body = text.slice(bodyStart, bodyEnd);
+    const sm = MONTHS[r[1].toLowerCase()];
+    const sd = Number(r[2]);
+    blocks.push({
+      startAbs: absoluteMinutes(year, sm, sd, r[3]),
+      endAbs: absoluteMinutes(year, MONTHS[r[4].toLowerCase()], Number(r[5]), r[6]),
+      startMon: r[1],
+      startDay: sd,
+      startHhmm: r[3],
+      endHhmm: r[6],
+      body,
+    });
+  }
+
+  const legs: ParsedLeg[] = [];
+  // Duty periods: consecutive flight legs split by layover blocks.
+  // Sits are ground time > 2:00 between flights within one duty period.
+  interface TimedLeg {
+    leg: ParsedLeg;
+    startAbs: number | null;
+    endAbs: number | null;
+    startMon: string;
+    startDay: number;
+  }
+  let dutyLegs: TimedLeg[] = [];
+  const dutyGroups: TimedLeg[][] = [];
+  const sitNotes: string[] = [];
+  let sits = 0;
+
+  const flushDuty = () => {
+    if (dutyLegs.length > 0) dutyGroups.push(dutyLegs);
+    for (let i = 1; i < dutyLegs.length; i++) {
+      const prev = dutyLegs[i - 1];
+      const next = dutyLegs[i];
+      if (prev.endAbs === null || next.startAbs === null) continue;
+      const ground = next.startAbs - prev.endAbs;
+      if (ground > 120) {
+        sits += 1;
+        sitNotes.push(
+          `ground ${fmtMinutes(ground)} between ${prev.leg.flight} (arr. ${prev.leg.arrive}) and ${next.leg.flight} (dep. ${next.leg.depart}) on ${next.startMon} ${next.startDay} is over 2:00 — 1 sit (§21.T)`,
+        );
+      } else {
+        sitNotes.push(
+          `ground ${fmtMinutes(ground)} between ${prev.leg.flight} and ${next.leg.flight} on ${next.startMon} ${next.startDay} is under 2:00 — no sit`,
+        );
+      }
+    }
+    dutyLegs = [];
+  };
+
+  for (const block of blocks) {
+    const parsed = parseF1Leg(block, headerPos);
+    if (!parsed) {
+      // No flight code in the block: a layover (hotel) row ends the duty
+      // period. The long layover ground time is never a sit.
+      flushDuty();
+      continue;
+    }
+    legs.push(parsed.leg);
+    dutyLegs.push(parsed);
+  }
+  flushDuty();
+
+  const boardings = legs.filter((l) => !l.isDeadhead).length;
+  const boardingTfp = roundTfp(boardings * 0.5);
+  const sitTfp = roundTfp(sits * 1.0);
+  const baseTfp = roundTfp(headlineTfp - sitTfp - boardingTfp);
+
+  const working = legs.filter((l) => !l.isDeadhead).map((l) => l.flight);
+  const deadheads = legs.filter((l) => l.isDeadhead).map((l) => l.flight);
+  derivation.push(
+    `Boardings: ${boardings} working leg${boardings === 1 ? '' : 's'} (${working.join(', ') || 'none'}) × 0.5 TFP = ${boardingTfp} TFP` +
+      (deadheads.length > 0
+        ? `; ${deadheads.join(', ')} ${deadheads.length === 1 ? 'is' : 'are'} deadhead${deadheads.length === 1 ? '' : 's'} — no boarding pay (§21.A.2).`
+        : '.'),
+  );
+  derivation.push(...sitNotes.map((n) => `Sit check: ${n}.`));
+  derivation.push(
+    `Base TFP = ${headlineTfp} − ${sitTfp} (sit) − ${boardingTfp} (boarding) = ${baseTfp}.`,
+  );
+  derivation.push(
+    'MPR top-up: not shown on the app view — assumed 0. If a duty-period minimum applied, use the roster page.',
+  );
+
+  // A-pay: Pos == "FA". Per-leg TFP is not printed on the app view, so
+  // A-pay is derivable only when the whole trip is in the A position
+  // (header Pos FA) — then the A-pay base is the base TFP itself
+  // (§21.G: base includes MPR top-ups, excludes sit/boarding TFP).
+  let aPayTfp = 0;
+  const faLegs = legs.filter((l) => l.pos === 'FA' && !l.isDeadhead);
+  if (headerPos === 'FA' && legs.length > 0 && legs.every((l) => l.isDeadhead || l.pos === 'FA')) {
+    aPayTfp = baseTfp;
+    derivation.push(`A-pay: trip is in the A position (Pos FA) — A-pay base ${aPayTfp} TFP × $4.00 (§21.G).`);
+  } else if (faLegs.length > 0) {
+    warnings.push(
+      `A-position leg${faLegs.length === 1 ? '' : 's'} found (${faLegs.map((l) => l.flight).join(', ')}), but per-leg TFP is not printed on the app view — A-pay needs the roster page. A-pay left at $0.`,
+    );
+  } else {
+    derivation.push('A-pay: no leg in the A position (Pos FA) — $0.');
+  }
+
+  // Sit before a deadhead leg is unconfirmed (spec, Trip 40033): the
+  // ground time counts under the plain §21.T reading, but flag it.
+  // Only pairs inside one duty period count — ground across a layover
+  // (e.g. Trip 30030's 2:34 across the GEG overnight) is not a sit.
+  for (const group of dutyGroups) {
+    for (let i = 1; i < group.length; i++) {
+      const prev = group[i - 1];
+      const next = group[i];
+      if (!next.leg.isDeadhead || prev.endAbs === null || next.startAbs === null) continue;
+      const ground = next.startAbs - prev.endAbs;
+      if (ground > 120) {
+        warnings.push(
+          `Ground ${fmtMinutes(ground)} before the ${next.leg.flight} deadhead leg counts as a sit here — confirm against the roster; whether ground time before a deadhead pays a sit is unconfirmed.`,
+        );
+      }
+    }
+  }
+
+  let premiumBaseTfp: number | undefined;
+  if (premiumMultiplier > 1) {
+    warnings.push(
+      `${premiumMultiplier}x premium flagged, but the premium base cannot be derived from the app view — the roster page (format 2) is needed: premium never prices an MPR top-up (§21.U). Premium base left unset; the priced total will be too high until it is set.`,
+    );
+  }
+
+  return assemble({
+    tripNumber,
+    tripDate: isoDate(year, startMonth, startDay),
+    headlineTfp,
+    sitTfp,
+    boardingTfp,
+    sits,
+    boardings,
+    tafbMinutes,
+    baseTfp,
+    mprTopUpTfp: 0,
+    premiumMultiplier,
+    premiumBaseTfp,
+    aPayTfp,
+    legs,
+    derivation,
+    warnings,
+  });
+}
+
+/**
+ * Parse one format-1 block into a leg plus its absolute times (used for
+ * sit derivation; stripped before the leg is returned). Returns null for
+ * layover blocks (no flight code). `body` is the text after the block's
+ * time-range line.
+ */
+function parseF1Leg(
+  block: F1Block,
+  headerPos: string,
+): {
+  leg: ParsedLeg;
+  startAbs: number | null;
+  endAbs: number | null;
+  startMon: string;
+  startDay: number;
+} | null {
+  const body = block.body;
+
+  // Airline flight first ("AS 75", "QX 2302"); else a surface/air
+  // deadhead segment code ("FDHNN", "DH ..."). Never rewrite these.
+  let flight: string | null = null;
+  const airline = body.match(/\b(AS|QX)\s+(\d{1,4})\b/);
+  if (airline) {
+    flight = `${airline[1]} ${airline[2]}`;
+  } else {
+    const dh = body.match(/\b(FDHNN|FDH[A-Z]*|DH[A-Z]{2,})\b/);
+    if (dh) flight = dh[1];
+  }
+  if (!flight) return null;
+
+  const route = body.match(/\b([A-Z]{3})\s*-\s*([A-Z]{3})\b/);
+  const from = route ? route[1] : '';
+  const to = route ? route[2] : '';
+
+  // Pos: first two-letter uppercase token after "Pos", skipping the "AC"
+  // (aircraft) column label. E.g. "Pos AC Block / FD 8CN 3:45h" → FD;
+  // "Pos AC Pnr / DH 39M AWAPMC" → DH; "Pos AC / DH E75" → DH.
+  let pos = '';
+  const posIdx = body.search(/\bPos\b/);
+  if (posIdx >= 0) {
+    const after = body.slice(posIdx).split(/\s+/);
+    for (const token of after.slice(1)) {
+      if (/^[A-Z]{2}$/.test(token) && token !== 'AC') {
+        pos = token;
+        break;
+      }
+      if (/^\d/.test(token)) break;
+    }
+  }
+  // Block time: the H:MMh token, only when the block shows the "Block"
+  // column. FDHNN "0d 1:41h" is a segment duration, not block time;
+  // deadhead legs carry no block time.
+  let blockMinutes: number | null = null;
+  if (/\bBlock\b/.test(body)) {
+    const blockMatch = body.match(/(\d{1,2}):(\d{2})\s*h/);
+    if (blockMatch) {
+      const mins = parseClock(`${blockMatch[1]}:${blockMatch[2]}`);
+      blockMinutes = mins;
+    }
+  }
+
+  const isDeadhead = pos === 'DH' || flight.includes('DH');
+  // An FDHNN leg prints no Pos; the segment code itself says deadhead,
+  // so the leg's Pos is DH. A working leg with no Pos printed falls back
+  // to the header Pos.
+  if (isDeadhead) {
+    pos = 'DH';
+  } else if (!pos) {
+    pos = headerPos;
+  }
+
+  return {
+    leg: {
+      flight,
+      from,
+      to,
+      depart: block.startHhmm,
+      arrive: block.endHhmm,
+      pos,
+      blockMinutes,
+      isDeadhead,
+      creditedTfp: null,
+    },
+    startAbs: block.startAbs,
+    endAbs: block.endAbs,
+    startMon: block.startMon,
+    startDay: block.startDay,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Format 2 — roster PDF text
+// ---------------------------------------------------------------------------
+
+interface F2Leg extends ParsedLeg {
+  dayKey: string;
+  startAbs: number | null;
+}
+
+function parseFormat2(text: string): ParsedTrip {
+  const derivation: string[] = [];
+  const warnings: string[] = [];
+  const { year } = pickYear(text, warnings);
+
+  const tripMatch = text.match(/Trip\s*[iI]d:\s*(\d{4,6})/);
+  if (!tripMatch) {
+    throw new Error('Could not read this roster: trip number not found.');
+  }
+  const tripNumber = tripMatch[1];
+
+  // Trip date from the "Operates: Only on Mon 02Nov2026" line.
+  let tripDate = '';
+  const opMatch = text.match(/(\d{2})(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(20\d{2})/);
+  if (opMatch) {
+    tripDate = isoDate(Number(opMatch[3]), MONTHS[opMatch[2].toLowerCase()], Number(opMatch[1]));
+  }
+
+  const posMatch = text.match(/Pos:\s*([A-Z]{2})\b/);
+  const tripPos = posMatch ? posMatch[1] : '';
+
+  // Leg rows: "02Nov 075 ANC-SEA 06:35 11:20 03:45 8CN* 01:48 4.0 / 4.0"
+  // or "23Nov FDHNN ANC-JNU 11:07 12:48 - - 1.8 / 1.8" or
+  // "03Nov DH 423 GEG-SEA 16:40 17:55 - 39M* 02:28 AWAPMC 1.0 / 1.0".
+  const legs: F2Leg[] = [];
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trim();
+    const dayMatch = line.match(/^(\d{2})(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/);
+    if (!dayMatch) continue;
+    const tokens = line.split(/\s+/);
+    const routeIdx = tokens.findIndex((t) => /^[A-Z]{3}-[A-Z]{3}$/.test(t));
+    if (routeIdx < 0) continue;
+    const flightTokens = tokens.slice(1, routeIdx);
+    if (flightTokens.length === 0) continue;
+    const flight = flightTokens.join(' ');
+    if (!/^(AS|QX|\d|DH|FDH)/.test(flight)) continue;
+    const [from, to] = tokens[routeIdx].split('-');
+    const after = tokens.slice(routeIdx + 1);
+    const times = after.filter((t) => /^\d{1,2}:\d{2}$/.test(t));
+    if (times.length < 2) continue;
+    const [depart, arrive] = times;
+    // CR/TFP pair is the trailing "X / Y".
+    const pairMatch = line.match(/([\d.,]+)\s*\/\s*([\d.,]+)\s*$/);
+    if (!pairMatch) continue;
+    const creditedTfp = cleanNumber(pairMatch[2]);
+    if (creditedTfp === null) continue;
+    // Block is the first H:MM token after the end time; "-" means none.
+    let blockMinutes: number | null = null;
+    const endIdx = after.indexOf(arrive);
+    for (const t of after.slice(endIdx + 1)) {
+      if (/^\d{1,2}:\d{2}$/.test(t)) {
+        blockMinutes = parseClock(t);
+        break;
+      }
+      if (t === '-') continue;
+      break;
+    }
+    const isDeadhead = flight.includes('DH');
+    const dayKey = `${dayMatch[1]}${dayMatch[2]}`;
+    legs.push({
+      flight,
+      from,
+      to,
+      depart,
+      arrive,
+      pos: isDeadhead ? 'DH' : tripPos,
+      blockMinutes,
+      isDeadhead,
+      creditedTfp,
+      dayKey,
+      startAbs: absoluteMinutes(
+        year,
+        MONTHS[dayMatch[2].toLowerCase()],
+        Number(dayMatch[1]),
+        depart,
+      ),
+    });
+    if (!tripDate) {
+      tripDate = isoDate(year, MONTHS[dayMatch[2].toLowerCase()], Number(dayMatch[1]));
+    }
+  }
+  if (legs.length === 0) {
+    throw new Error('Could not read this roster: no flight rows found.');
+  }
+  if (!tripDate) tripDate = isoDate(year, 0, 1);
+
+  // Trip Summary totals. Several "Subtotal/Sit/Boarding/Total CR/TFP"
+  // pairs appear (one per duty day + the trip). Trip values are sums of
+  // the day values, all non-negative, so the trip value is the largest.
+  const pickTripValue = (label: string, second: boolean): number | null => {
+    const re = new RegExp(`${label}:\\s*([\\d.,]+)\\s*/\\s*([\\d.,]+)`, 'g');
+    const values: number[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      const v = cleanNumber(second ? m[2] : m[1]);
+      if (v !== null) values.push(v);
+    }
+    if (values.length === 0) return null;
+    return Math.max(...values);
+  };
+  const subtotalTfp = pickTripValue('Subtotal CR/TFP', true);
+  const sitTfp = pickTripValue('Sit Pay', false) ?? 0;
+  const boardingTfp = pickTripValue('Boarding Pay', true) ?? 0;
+  const headlineTfp = pickTripValue('Total CR/TFP', true);
+
+  const tafbMatch = text.match(/TAFB:\s*(\d{1,3}):(\d{2})/);
+  const tafbMinutes =
+    tafbMatch !== null ? Number(tafbMatch[1]) * 60 + Number(tafbMatch[2]) : null;
+  if (tafbMinutes === null) {
+    throw new Error('Could not read this roster: TAFB not found in the Trip Summary.');
+  }
+
+  if (subtotalTfp === null || headlineTfp === null) {
+    throw new Error('Could not read this roster: Trip Summary totals not found.');
+  }
+  const baseTfp = roundTfp(subtotalTfp);
+
+  // Consistency check: headline = subtotal + sit + boarding.
+  const check = roundTfp(subtotalTfp + sitTfp + boardingTfp);
+  if (Math.abs(check - headlineTfp) > 0.05) {
+    warnings.push(
+      `Roster totals do not reconcile (subtotal ${subtotalTfp} + sit ${sitTfp} + boarding ${boardingTfp} = ${check}, but Total CR/TFP prints ${headlineTfp}) — check the Trip Summary figures.`,
+    );
+  }
+
+  // MPR top-up: the subtotal exceeds the sum of the printed leg credits
+  // exactly by the DPM top-up (e.g. 011397 day 1: subtotal 4.0, leg
+  // credit 1.8 → top-up 2.2). Premium never prices it (§21.U).
+  const legCreditSum = roundTfp(legs.reduce((s, l) => s + (l.creditedTfp ?? 0), 0));
+  const mprTopUpTfp = roundTfp(Math.max(0, subtotalTfp - legCreditSum));
+  const premiumBaseTfp = roundTfp(baseTfp - mprTopUpTfp);
+
+  const boardings = legs.filter((l) => !l.isDeadhead).length;
+  const sits = sitTfp; // 1.0 TFP per sit (§21.T) — roster prints sit TFP directly.
+  derivation.push(`Roster Trip Summary: subtotal ${subtotalTfp}, sit ${sitTfp}, boarding ${boardingTfp}, total ${headlineTfp}.`);
+  derivation.push(
+    `Base TFP = subtotal ${baseTfp} as printed (headline ${headlineTfp} − sit ${sitTfp} − boarding ${boardingTfp}).`,
+  );
+  derivation.push(
+    `Boardings: ${boardings} working legs × 0.5 TFP = ${boardingTfp} TFP` +
+      (legs.some((l) => l.isDeadhead)
+        ? `; ${legs.filter((l) => l.isDeadhead).map((l) => l.flight).join(', ')} ${legs.filter((l) => l.isDeadhead).length === 1 ? 'is' : 'are'} deadhead${legs.filter((l) => l.isDeadhead).length === 1 ? '' : 's'} — no boarding pay (§21.A.2).`
+        : '.'),
+  );
+  derivation.push(`Sits: ${sits} TFP as printed in the Trip Summary (§21.T).`);
+  derivation.push(`TAFB ${fmtMinutes(tafbMinutes)} as printed in the Trip Summary.`);
+  if (mprTopUpTfp > 0) {
+    derivation.push(
+      `MPR top-up ${mprTopUpTfp} TFP: trip subtotal ${subtotalTfp} − sum of printed leg credits ${legCreditSum}. Premium base = ${baseTfp} − ${mprTopUpTfp} = ${premiumBaseTfp} (§21.U: premium never prices an MPR top-up).`,
+    );
+  } else {
+    derivation.push(
+      `MPR top-up 0: trip subtotal ${subtotalTfp} equals the sum of printed leg credits ${legCreditSum}. Premium base = ${premiumBaseTfp}.`,
+    );
+  }
+  derivation.push('No premium flag on the roster — multiplier 1 unless you set it.');
+
+  // A-pay: the roster prints Pos once for the trip, not per leg. When the
+  // whole trip is in the A position, the A-pay base is the base TFP
+  // (§21.G: includes MPR top-ups, excludes sit/boarding TFP).
+  let aPayTfp = 0;
+  if (tripPos === 'FA') {
+    aPayTfp = baseTfp;
+    derivation.push(`A-pay: trip is in the A position (Pos FA) — A-pay base ${aPayTfp} TFP × $4.00 (§21.G).`);
+  } else {
+    derivation.push('A-pay: trip Pos is not FA — $0. (The roster does not show per-leg positions; correct this if a leg was flown in the A position.)');
+  }
+
+  // A declined deadhead (FDHNN) is paid as flown — its printed credit
+  // already sits inside the base TFP. Say so explicitly; never estimate
+  // it from hours and never call it a surface deadhead.
+  for (const leg of legs) {
+    if (leg.flight.includes('FDHNN')) {
+      derivation.push(
+        `${leg.flight} is a declined deadhead (deadhead not needed), paid as flown at its printed credit ${leg.creditedTfp} TFP — not a surface deadhead, never estimated from hours.`,
+      );
+    }
+  }
+
+  return assemble({
+    tripNumber,
+    tripDate,
+    headlineTfp,
+    sitTfp: roundTfp(sitTfp),
+    boardingTfp: roundTfp(boardingTfp),
+    sits: Math.round(sitTfp),
+    boardings,
+    tafbMinutes,
+    baseTfp,
+    mprTopUpTfp,
+    premiumMultiplier: 1,
+    premiumBaseTfp,
+    aPayTfp,
+    legs,
+    derivation,
+    warnings,
+  });
+}

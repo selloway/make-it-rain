@@ -1,0 +1,903 @@
+/**
+ * Make It Rain — Current Month tab.
+ *
+ * The main flow, front and center: upload a trip screenshot → read it on
+ * your device → review and correct the parsed trip → save → month totals.
+ * Clean, minimal, calculator first.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { calculateTripPay, getStepRate } from '@make-it-rain/pay-engine';
+import { parseTripText } from '@make-it-rain/parser';
+import type { ParsedTrip } from '@make-it-rain/parser';
+import { readFile } from '../ocr';
+import {
+  api,
+  bidMonthLabel,
+  bidMonthOf,
+  fmtCents,
+  fmtMinutes,
+  type MonthState,
+  type Profile,
+  type TripInput,
+} from '../api';
+
+interface TripForm {
+  tripNumber: string;
+  tripDate: string;
+  baseTfp: number;
+  mprTopUpTfp: number;
+  sits: number;
+  boardings: number;
+  tafbText: string;
+  premiumMultiplier: number;
+  premiumBaseTfp: string;
+  aPayTfp: number;
+  intlTfp: number;
+  reserveOn: boolean;
+  reserveFlownTfp: number;
+  reassignOn: boolean;
+  reassignActual: number;
+  reassignScheduled: number;
+  blockDelayMinutes: number;
+  groundDelayMinutes: number;
+  strandedMinutes: number;
+}
+
+function tafbTextToMinutes(text: string): number {
+  const m = text.trim().match(/^(\d+):([0-5]?\d)$/);
+  if (!m) return 0;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function formToTripInput(form: TripForm, rate: number): TripInput {
+  const out: TripInput = {
+    tripNumber: form.tripNumber,
+    tripDate: form.tripDate,
+    baseTfp: form.baseTfp,
+    mprTopUpTfp: form.mprTopUpTfp,
+    sits: form.sits,
+    boardings: form.boardings,
+    tafbMinutes: tafbTextToMinutes(form.tafbText),
+    premiumMultiplier: form.premiumMultiplier as 1 | 1.5 | 2 | 2.5 | 3,
+    aPayTfp: form.aPayTfp,
+    intlTfp: form.intlTfp,
+    reserveFlownTfp: form.reserveOn ? form.reserveFlownTfp : 0,
+    blockDelayMinutes: form.blockDelayMinutes,
+    groundDelayMinutes: form.groundDelayMinutes,
+    strandedMinutes: form.strandedMinutes,
+  };
+  const pb = Number(form.premiumBaseTfp);
+  if (form.premiumMultiplier > 1 && Number.isFinite(pb) && pb > 0) {
+    out.premiumBaseTfp = pb;
+  }
+  if (form.reassignOn) {
+    out.reassignment = {
+      actualFlyingTfp: form.reassignActual,
+      scheduledFlyingTfp: form.reassignScheduled,
+    };
+  }
+  return out;
+}
+
+function parsedToForm(parsed: ParsedTrip): TripForm {
+  return {
+    tripNumber: parsed.tripNumber,
+    tripDate: parsed.tripDate,
+    baseTfp: parsed.baseTfp,
+    mprTopUpTfp: parsed.mprTopUpTfp ?? 0,
+    sits: parsed.sits,
+    boardings: parsed.boardings,
+    tafbText: fmtMinutes(parsed.tafbMinutes),
+    premiumMultiplier: parsed.premiumMultiplier ?? 1,
+    premiumBaseTfp:
+      parsed.premiumBaseTfp !== undefined && parsed.premiumBaseTfp !== null
+        ? String(parsed.premiumBaseTfp)
+        : '',
+    aPayTfp: parsed.aPayTfp ?? 0,
+    intlTfp: parsed.intlTfp ?? 0,
+    reserveOn: (parsed.reserveFlownTfp ?? 0) > 0,
+    reserveFlownTfp: parsed.reserveFlownTfp ?? 0,
+    reassignOn: Boolean(parsed.reassignment),
+    reassignActual: parsed.reassignment?.actualFlyingTfp ?? 0,
+    reassignScheduled: parsed.reassignment?.scheduledFlyingTfp ?? 0,
+    blockDelayMinutes: parsed.blockDelayMinutes ?? 0,
+    groundDelayMinutes: parsed.groundDelayMinutes ?? 0,
+    strandedMinutes: parsed.strandedMinutes ?? 0,
+  };
+}
+
+function blankForm(date: string): TripForm {
+  return {
+    tripNumber: '',
+    tripDate: date,
+    baseTfp: 0,
+    mprTopUpTfp: 0,
+    sits: 0,
+    boardings: 0,
+    tafbText: '0:00',
+    premiumMultiplier: 1,
+    premiumBaseTfp: '',
+    aPayTfp: 0,
+    intlTfp: 0,
+    reserveOn: false,
+    reserveFlownTfp: 0,
+    reassignOn: false,
+    reassignActual: 0,
+    reassignScheduled: 0,
+    blockDelayMinutes: 0,
+    groundDelayMinutes: 0,
+    strandedMinutes: 0,
+  };
+}
+
+type StepState = 'done' | 'current' | 'todo';
+
+/** Guided flow: upload → review → totals. States follow the month's progress. */
+function Steps({ hasParsed, hasTrips }: { hasParsed: boolean; hasTrips: boolean }) {
+  const steps: { label: string; sub: string; state: StepState }[] = [
+    { label: 'Upload', sub: 'Trip screenshot', state: hasParsed || hasTrips ? 'done' : 'current' },
+    { label: 'Review', sub: 'Check the details', state: hasTrips ? 'done' : hasParsed ? 'current' : 'todo' },
+    { label: 'Totals', sub: 'Month-to-date pay', state: hasTrips ? 'done' : hasParsed ? 'current' : 'todo' },
+  ];
+  return (
+    <ol className="steps" aria-label="How it works">
+      {steps.map((s, i) => (
+        <li key={s.label} className={`step ${s.state}`}>
+          <span className="step-dot">{s.state === 'done' ? '✓' : i + 1}</span>
+          <span className="step-label">{s.label}</span>
+          <span className="step-sub">{s.sub}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export interface CurrentMonthProps {
+  profile: Profile;
+  months: MonthState[];
+  bidMonth: string;
+  onBidMonthChange: (m: string) => void;
+  onProfileChange: (p: Profile) => void;
+  onRefresh: () => Promise<void>;
+  onTripLoaded: (trip: TripInput | null, rate: number) => void;
+}
+
+export default function CurrentMonth(props: CurrentMonthProps) {
+  const { profile, months, bidMonth, onBidMonthChange, onProfileChange, onRefresh, onTripLoaded } = props;
+  const month = months.find((m) => m.bidMonth === bidMonth) ?? null;
+
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [ocrStatus, setOcrStatus] = useState<string | null>(null);
+  const [ocrProgress, setOcrProgress] = useState(0);
+  const [ocrError, setOcrError] = useState<string | null>(null);
+  const [parsed, setParsed] = useState<ParsedTrip | null>(null);
+  const [form, setForm] = useState<TripForm | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+  const [customRateInput, setCustomRateInput] = useState('');
+  const [showCustomRate, setShowCustomRate] = useState(false);
+  const [creditLabel, setCreditLabel] = useState('');
+  const [creditTfp, setCreditTfp] = useState('');
+  const [creditKind, setCreditKind] = useState('sick');
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Effective rate for this month: the month's stored rate, else the
+  // profile's step/custom rate, else blank (user picks).
+  const profileRate = useMemo(() => {
+    if (profile.customRate) return profile.customRate;
+    if (profile.seniorityStep) {
+      try {
+        return getStepRate(profile.seniorityStep, `${bidMonth}-01`);
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }, [profile, bidMonth]);
+  const rate = month?.rate ?? profileRate ?? 0;
+
+  // Tell the Contract tab what trip is being viewed.
+  useEffect(() => {
+    if (form && rate > 0) onTripLoaded(formToTripInput(form, rate), rate);
+    else if (month && month.trips.length > 0) {
+      const last = month.trips[month.trips.length - 1];
+      onTripLoaded(
+        {
+          tripNumber: last.tripNumber,
+          tripDate: last.tripDate,
+          baseTfp: last.baseTfp,
+          mprTopUpTfp: last.mprTopUpTfp,
+          sits: last.sits,
+          boardings: last.boardings,
+          tafbMinutes: last.tafbMinutes,
+          premiumMultiplier: last.premiumMultiplier as 1 | 1.5 | 2 | 2.5 | 3,
+          premiumBaseTfp: last.premiumBaseTfp ?? undefined,
+          aPayTfp: last.aPayTfp,
+          intlTfp: last.intlTfp,
+          reserveFlownTfp: last.reserveFlownTfp,
+          blockDelayMinutes: last.blockDelayMinutes,
+          groundDelayMinutes: last.groundDelayMinutes,
+          strandedMinutes: last.strandedMinutes,
+        },
+        rate,
+      );
+    } else {
+      onTripLoaded(null, rate);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form, month, rate]);
+
+  const priced = useMemo(() => {
+    if (!form || rate <= 0) return null;
+    try {
+      const input = formToTripInput(form, rate);
+      return calculateTripPay({
+        ...input,
+        rate,
+        premiumMultiplier: (input.premiumMultiplier ?? 1) as 1 | 1.5 | 2 | 2.5 | 3,
+        premiumBaseTfp: input.premiumBaseTfp ?? undefined,
+        reassignment: input.reassignment ?? undefined,
+      });
+    } catch {
+      return null;
+    }
+  }, [form, rate]);
+
+  const monthTotals = useMemo(() => {
+    if (!month) return { tfp: 0, grossCents: 0, netCents: 0 };
+    const tripTfp = month.trips.reduce(
+      (s, t) => s + t.baseTfp + t.sits + t.boardings * 0.5,
+      0,
+    );
+    const creditTfp = month.credits.reduce((s, c) => s + c.tfp, 0);
+    const tripsGross = month.trips.reduce((s, t) => s + t.totalCents, 0);
+    const creditsGross = Math.round(
+      month.credits.reduce((s, c) => s + c.tfp, 0) * month.rate * 100,
+    );
+    const grossCents = tripsGross + creditsGross;
+    return {
+      tfp: Math.round((tripTfp + creditTfp) * 10) / 10,
+      grossCents,
+      netCents: Math.round((grossCents * month.netPct) / 100),
+    };
+  }, [month]);
+
+  function pickFile(f: File | null) {
+    setFile(f);
+    setParsed(null);
+    setForm(null);
+    setOcrError(null);
+    setSavedNote(null);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(f ? URL.createObjectURL(f) : null);
+  }
+
+  async function readScreenshot() {
+    if (!file) return;
+    setOcrError(null);
+    setOcrStatus('Loading reader…');
+    setOcrProgress(0);
+    try {
+      const text = await readFile(file, (status, p) => {
+        setOcrStatus(status);
+        setOcrProgress(p);
+      });
+      const result = parseTripText(text);
+      setParsed(result);
+      setForm(parsedToForm(result));
+      setOcrStatus(null);
+    } catch (err) {
+      setOcrStatus(null);
+      setOcrError(
+        err instanceof Error
+          ? err.message
+          : 'Could not read this screenshot. Try a clearer image, or enter the trip by hand below.',
+      );
+    }
+  }
+
+  function startManual() {
+    setParsed(null);
+    setForm(blankForm(`${bidMonth}-01`));
+    setOcrError(null);
+  }
+
+  async function saveTrip() {
+    if (!form || rate <= 0) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const ensured = await api.ensureMonth(bidMonth, rate, month?.netPct ?? profile.netPct);
+      await api.addTrip(ensured.id, formToTripInput(form, rate));
+      setSavedNote(`Trip ${form.tripNumber || ''} saved to ${bidMonthLabel(bidMonth)}.`);
+      setForm(null);
+      setParsed(null);
+      pickFile(null);
+      await onRefresh();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save this trip.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function changeRate(next: { seniorityStep: number | null; customRate: number | null }) {
+    const nextProfile = { ...profile, ...next };
+    onProfileChange(nextProfile);
+    await api.saveProfile(nextProfile);
+    const r = next.customRate ?? (next.seniorityStep ? getStepRate(next.seniorityStep, `${bidMonth}-01`) : 0);
+    if (r > 0 && month) {
+      await api.ensureMonth(bidMonth, r, month.netPct);
+      await onRefresh();
+    }
+  }
+
+  async function changeNetPct(next: number) {
+    if (!month) return;
+    await api.ensureMonth(bidMonth, month.rate, next);
+    await onRefresh();
+  }
+
+  async function addCredit() {
+    const tfp = Number(creditTfp);
+    if (!creditLabel.trim() || !(tfp > 0)) return;
+    const ensured = await api.ensureMonth(bidMonth, rate || 0, month?.netPct ?? profile.netPct);
+    await api.addCredit(ensured.id, { label: creditLabel.trim(), tfp, kind: creditKind });
+    setCreditLabel('');
+    setCreditTfp('');
+    await onRefresh();
+  }
+
+  const set = <K extends keyof TripForm>(key: K, value: TripForm[K]) =>
+    setForm((f) => (f ? { ...f, [key]: value } : f));
+
+  return (
+    <div>
+      {/* Month-to-date pay summary — front and center */}
+      <div className="card hero">
+        <div className="hero-top">
+          <p className="hero-eyebrow">Month to date</p>
+          <input
+            className="input hero-month"
+            type="month"
+            value={bidMonth}
+            aria-label="Bid month"
+            onChange={(e) => e.target.value && onBidMonthChange(e.target.value)}
+          />
+        </div>
+        <div className="hero-gross money">{fmtCents(monthTotals.grossCents)}</div>
+        <p className="hero-sub">
+          Take-home <strong>{fmtCents(monthTotals.netCents)}</strong> · {monthTotals.tfp} TFP ·{' '}
+          {month ? month.trips.length : 0} {month && month.trips.length === 1 ? 'trip' : 'trips'}
+        </p>
+        {(!month || month.trips.length === 0) && (
+          <p className="hero-empty">No trips saved yet — upload your first screenshot below.</p>
+        )}
+      </div>
+
+      <Steps hasParsed={!!parsed} hasTrips={!!month && month.trips.length > 0} />
+
+      {/* Upload */}
+      <div className="section">
+        <p className="section-label">Add a trip</p>
+        <div
+          className="dropzone"
+          onClick={() => fileRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.currentTarget.classList.add('drag');
+          }}
+          onDragLeave={(e) => e.currentTarget.classList.remove('drag')}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.currentTarget.classList.remove('drag');
+            const f = e.dataTransfer.files?.[0];
+            if (f) pickFile(f);
+          }}
+        >
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+          />
+          <p className="dz-title">{file ? file.name : 'Drop a trip screenshot here'}</p>
+          <p className="dz-sub">or tap to choose a file. Read on your device — never uploaded.</p>
+        </div>
+        {previewUrl ? (
+          <div className="preview">
+            <img src={previewUrl} alt="Trip screenshot preview" />
+          </div>
+        ) : null}
+        {ocrStatus ? (
+          <>
+            <div className="progress">
+              <div style={{ width: `${Math.round(ocrProgress * 100)}%` }} />
+            </div>
+            <p className="progress-label">{ocrStatus}</p>
+          </>
+        ) : null}
+        {ocrError ? (
+          <div className="notice notice-error mt-16">
+            <p>{ocrError}</p>
+          </div>
+        ) : null}
+        <div className="mt-16" style={{ display: 'flex', gap: 10 }}>
+          <button className="btn btn-primary" disabled={!file || !!ocrStatus} onClick={() => void readScreenshot()}>
+            Read screenshot
+          </button>
+          <button className="btn btn-ghost" onClick={startManual}>
+            Enter by hand
+          </button>
+        </div>
+        <p className="small muted mt-8">
+          Screenshots are read on your device. Only the pay figures are saved — never names.
+        </p>
+      </div>
+
+      {/* Review form */}
+      {form ? (
+        <div className="card">
+          <p className="section-label">Review trip</p>
+          {parsed?.warnings?.length ? (
+            <div className="notice notice-warn">
+              {parsed.warnings.map((w) => (
+                <p key={w}>{w}</p>
+              ))}
+            </div>
+          ) : null}
+          {parsed?.derivation?.length ? (
+            <div className="derivation">
+              <ul>
+                {parsed.derivation.map((d) => (
+                  <li key={d}>{d}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <div className="field-row">
+            <div className="field">
+              <label>Trip number</label>
+              <input className="input" value={form.tripNumber} onChange={(e) => set('tripNumber', e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Start date</label>
+              <input
+                className="input"
+                type="date"
+                value={form.tripDate}
+                onChange={(e) => set('tripDate', e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="field-row">
+            <div className="field">
+              <label>Base TFP</label>
+              <input
+                className="input"
+                type="number"
+                step="0.1"
+                value={form.baseTfp}
+                onChange={(e) => set('baseTfp', Number(e.target.value))}
+              />
+              <div className="hint">Credited TFP, incl. any MPR top-up, excl. sit + boarding.</div>
+            </div>
+            <div className="field">
+              <label>MPR top-up TFP</label>
+              <input
+                className="input"
+                type="number"
+                step="0.1"
+                value={form.mprTopUpTfp}
+                onChange={(e) => set('mprTopUpTfp', Number(e.target.value))}
+              />
+              <div className="hint">Premium never prices a top-up (§21.U).</div>
+            </div>
+          </div>
+          <div className="field-row">
+            <div className="field">
+              <label>Sits</label>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                value={form.sits}
+                onChange={(e) => set('sits', Number(e.target.value))}
+              />
+            </div>
+            <div className="field">
+              <label>Boardings</label>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                value={form.boardings}
+                onChange={(e) => set('boardings', Number(e.target.value))}
+              />
+              <div className="hint">Working legs only — deadheads earn none.</div>
+            </div>
+            <div className="field">
+              <label>TAFB (h:mm)</label>
+              <input className="input" value={form.tafbText} onChange={(e) => set('tafbText', e.target.value)} />
+            </div>
+          </div>
+
+          <div className="field">
+            <label>Premium</label>
+            <div className="chips">
+              {[1, 1.5, 2, 2.5, 3].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={`chip${form.premiumMultiplier === m ? ' active' : ''}`}
+                  onClick={() => set('premiumMultiplier', m)}
+                >
+                  {m}x
+                </button>
+              ))}
+            </div>
+            {form.premiumMultiplier > 1 ? (
+              <div className="hint" style={{ marginTop: 8 }}>
+                Premium base (TFP){' '}
+                <input
+                  className="input"
+                  style={{ width: 90, display: 'inline-block', padding: '6px 8px' }}
+                  type="number"
+                  step="0.1"
+                  placeholder="auto"
+                  value={form.premiumBaseTfp}
+                  onChange={(e) => set('premiumBaseTfp', e.target.value)}
+                />{' '}
+                — leave blank to use base minus the MPR top-up.
+              </div>
+            ) : null}
+          </div>
+
+          <div className="field-row">
+            <div className="field">
+              <label>A-pay TFP (Pos FA)</label>
+              <input
+                className="input"
+                type="number"
+                step="0.1"
+                value={form.aPayTfp}
+                onChange={(e) => set('aPayTfp', Number(e.target.value))}
+              />
+            </div>
+            <div className="field">
+              <label>International TFP</label>
+              <input
+                className="input"
+                type="number"
+                step="0.1"
+                value={form.intlTfp}
+                onChange={(e) => set('intlTfp', Number(e.target.value))}
+              />
+            </div>
+          </div>
+
+          <div className="toggle-row">
+            <div>
+              <div className="t-label">Reserve premium applies</div>
+              <div className="t-hint">Use when this trip was flown on a reserve day — $2.50 per TFP actually flown.</div>
+            </div>
+            <input
+              type="checkbox"
+              className="switch"
+              checked={form.reserveOn}
+              onChange={(e) => set('reserveOn', e.target.checked)}
+              aria-label="Reserve premium applies"
+            />
+          </div>
+          {form.reserveOn ? (
+            <div className="field mt-8">
+              <label>TFP flown on reserve (APSB / flown)</label>
+              <input
+                className="input"
+                type="number"
+                step="0.1"
+                value={form.reserveFlownTfp}
+                onChange={(e) => set('reserveFlownTfp', Number(e.target.value))}
+              />
+            </div>
+          ) : null}
+
+          <div className="toggle-row">
+            <div>
+              <div className="t-label">Reassignment pay</div>
+              <div className="t-hint">Use when the trip was reassigned — 1.5x on the greater of actual or scheduled flying.</div>
+            </div>
+            <input
+              type="checkbox"
+              className="switch"
+              checked={form.reassignOn}
+              onChange={(e) => set('reassignOn', e.target.checked)}
+              aria-label="Reassignment pay"
+            />
+          </div>
+          {form.reassignOn ? (
+            <div className="field-row mt-8">
+              <div className="field">
+                <label>Actual flying TFP</label>
+                <input
+                  className="input"
+                  type="number"
+                  step="0.1"
+                  value={form.reassignActual}
+                  onChange={(e) => set('reassignActual', Number(e.target.value))}
+                />
+              </div>
+              <div className="field">
+                <label>Scheduled flying TFP</label>
+                <input
+                  className="input"
+                  type="number"
+                  step="0.1"
+                  value={form.reassignScheduled}
+                  onChange={(e) => set('reassignScheduled', Number(e.target.value))}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          <div className="field-row mt-8">
+            <div className="field">
+              <label>Block delay (min)</label>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                value={form.blockDelayMinutes}
+                onChange={(e) => set('blockDelayMinutes', Number(e.target.value))}
+              />
+              <div className="hint">Pays only at 11+ minutes (§21.J).</div>
+            </div>
+            <div className="field">
+              <label>Ground delay (min)</label>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                value={form.groundDelayMinutes}
+                onChange={(e) => set('groundDelayMinutes', Number(e.target.value))}
+              />
+              <div className="hint">Pays only at 11+ minutes (§21.J).</div>
+            </div>
+            <div className="field">
+              <label>Stranded (min)</label>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                value={form.strandedMinutes}
+                onChange={(e) => set('strandedMinutes', Number(e.target.value))}
+              />
+              <div className="hint">Use when stranded away from base (§21.N).</div>
+            </div>
+          </div>
+
+          {priced ? (
+            <div className="mt-16">
+              <p className="section-label">This trip pays</p>
+              {priced.lines.map((l) => (
+                <div className="kv" key={l.label}>
+                  <span className="k">
+                    {l.label}
+                    {l.tfp > 0 ? ` · ${l.tfp} TFP` : ''}
+                  </span>
+                  <span className="v money">{fmtCents(Math.round(l.amount * 100))}</span>
+                </div>
+              ))}
+              <div className="totals-row" style={{ borderTop: '1px solid var(--border)', marginTop: 8 }}>
+                <span className="k">Trip total</span>
+                <span className="v money money-big">{fmtCents(Math.round(priced.total * 100))}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="notice notice-warn mt-16">
+              <p>Set your pay rate in Pay settings below to price this trip.</p>
+            </div>
+          )}
+
+          {saveError ? (
+            <div className="notice notice-error mt-16">
+              <p>{saveError}</p>
+            </div>
+          ) : null}
+          <div className="mt-16" style={{ display: 'flex', gap: 10 }}>
+            <button className="btn btn-accent" disabled={saving || rate <= 0 || !priced} onClick={() => void saveTrip()}>
+              {saving ? 'Saving…' : 'Save trip'}
+            </button>
+            <button
+              className="btn btn-ghost"
+              onClick={() => {
+                setForm(null);
+                setParsed(null);
+              }}
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {savedNote ? (
+        <div className="notice notice-info">
+          <p>{savedNote}</p>
+        </div>
+      ) : null}
+
+      {/* Saved trips */}
+      {month && month.trips.length > 0 ? (
+        <div className="card">
+          <p className="section-label">Trips in {bidMonthLabel(bidMonth)}</p>
+          {month.trips.map((t) => (
+            <div key={t.id} className="trip-row">
+              <div>
+                <div className="t-num">Trip {t.tripNumber}</div>
+                <div className="t-meta">
+                  {t.tripDate} · {t.baseTfp + t.sits + t.boardings * 0.5} TFP
+                  {t.premiumMultiplier > 1 ? ` · ${t.premiumMultiplier}x` : ''}
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="t-total money">{fmtCents(t.totalCents)}</span>
+                <button
+                  className="btn-danger-ghost"
+                  onClick={async () => {
+                    await api.deleteTrip(t.id);
+                    await onRefresh();
+                  }}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Manual credited-TFP rows */}
+      <div className="card">
+        <p className="section-label">Sick, vacation & other credited days</p>
+        {month && month.credits.length > 0 ? (
+          month.credits.map((c) => (
+            <div className="kv" key={c.id}>
+              <span className="k">{c.label}</span>
+              <span>
+                <span className="v money">{fmtCents(Math.round(c.tfp * month.rate * 100))}</span>{' '}
+                <button
+                  className="btn-danger-ghost"
+                  onClick={async () => {
+                    await api.deleteCredit(c.id);
+                    await onRefresh();
+                  }}
+                >
+                  Remove
+                </button>
+              </span>
+            </div>
+          ))
+        ) : (
+          <p className="muted small">No credited days added yet.</p>
+        )}
+        <div className="field-row mt-16">
+          <div className="field">
+            <label>Label</label>
+            <input
+              className="input"
+              placeholder="e.g. Vacation"
+              value={creditLabel}
+              onChange={(e) => setCreditLabel(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label>TFP</label>
+            <input
+              className="input"
+              type="number"
+              step="0.1"
+              placeholder="28"
+              value={creditTfp}
+              onChange={(e) => setCreditTfp(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label>Kind</label>
+            <select className="input" value={creditKind} onChange={(e) => setCreditKind(e.target.value)}>
+              <option value="sick">Sick</option>
+              <option value="vacation">Vacation</option>
+              <option value="pay_protected">Pay protected</option>
+              <option value="training">Training</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+        </div>
+        <button className="btn btn-ghost btn-small" onClick={() => void addCredit()}>
+          Add credited days
+        </button>
+      </div>
+      {/* Month + rate */}
+      <div className="card">
+        <p className="section-label">Pay settings</p>
+        <div className="field-row">
+          <div className="field">
+            <label htmlFor="rate-step">Pay rate (per TFP)</label>
+            <select
+              id="rate-step"
+              className="input"
+              value={profile.customRate ? 'custom' : (profile.seniorityStep ?? '')}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === 'custom') {
+                  setCustomRateInput(profile.customRate ? String(profile.customRate) : '');
+                  setShowCustomRate(true);
+                } else if (v === '') {
+                  setShowCustomRate(false);
+                  void changeRate({ seniorityStep: null, customRate: null });
+                } else {
+                  setShowCustomRate(false);
+                  void changeRate({ seniorityStep: Number(v), customRate: null });
+                }
+              }}
+            >
+              <option value="">Pick your step…</option>
+              {Array.from({ length: 14 }, (_, i) => i + 1).map((s) => (
+                <option key={s} value={s}>
+                  Year {s} — ${getStepRate(s, `${bidMonth}-01`).toFixed(2)}
+                </option>
+              ))}
+              <option value="custom">Custom rate…</option>
+            </select>
+            {showCustomRate ? (
+              <div className="mt-8" style={{ display: 'flex', gap: 8 }}>
+                <input
+                  className="input"
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  placeholder="Custom rate per TFP ($)"
+                  value={customRateInput}
+                  onChange={(e) => setCustomRateInput(e.target.value)}
+                />
+                <button
+                  className="btn btn-ghost btn-small"
+                  onClick={() => {
+                    const n = Number(customRateInput);
+                    if (Number.isFinite(n) && n > 0) {
+                      void changeRate({ seniorityStep: null, customRate: n });
+                      setCustomRateInput('');
+                      setShowCustomRate(false);
+                    }
+                  }}
+                >
+                  Apply
+                </button>
+              </div>
+            ) : null}
+            <div className="hint">
+              {rate > 0 ? `Using $${rate.toFixed(2)} per TFP.` : 'Pick a step or a custom rate to price trips.'}
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="net-pct">Take-home %</label>
+            <select
+              id="net-pct"
+              className="input"
+              value={month?.netPct ?? profile.netPct}
+              onChange={(e) => void changeNetPct(Number(e.target.value))}
+            >
+              {[50, 55, 60, 65, 70, 75, 80].map((p) => (
+                <option key={p} value={p}>
+                  {p}%
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

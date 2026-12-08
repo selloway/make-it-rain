@@ -1,0 +1,1053 @@
+/**
+ * Make It Rain API — routes (Phase 2, contract §2).
+ *
+ * Every query is scoped by the session's user_id (data isolation is a
+ * correctness requirement). Money is integer cents; TFP is a number with
+ * at most 1 decimal. Errors are always `{error: "…"}` JSON — never a
+ * stack trace or SQL.
+ *
+ * Trips are priced server-side with @make-it-rain/pay-engine
+ * `calculateTripPay`, using the rate from the month row.
+ */
+import { Router, type Request, type Response, type NextFunction } from 'express';
+import type { Pool, QueryResultRow } from 'pg';
+import { calculateTripPay, type PayLine, type PremiumMultiplier } from '@make-it-rain/pay-engine';
+import { getPool } from './db.js';
+import {
+  createSession,
+  deleteSession,
+  hashPassword,
+  requestToken,
+  requireAuth,
+  verifyPassword,
+} from './auth.js';
+
+// ---------------------------------------------------------------- errors
+
+class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function badRequest(message: string): ApiError {
+  return new ApiError(400, message);
+}
+
+function notFound(message = 'Not found.'): ApiError {
+  return new ApiError(404, message);
+}
+
+type AsyncHandler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
+
+type SyncHandler = (req: Request, res: Response, next: NextFunction) => void;
+
+function wrap(fn: AsyncHandler): SyncHandler {
+  return (req, res, next) => {
+    fn(req, res, next).catch(next);
+  };
+}
+
+/** Single path param as a plain string (@types/express v5 types it string | string[]). */
+function param(req: Request, name: string): string {
+  const value = req.params[name];
+  return Array.isArray(value) ? value[0] : value;
+}
+
+// ------------------------------------------------------------ validation
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** First present (not undefined/null) value under any of the given keys. */
+function pick(body: Record<string, unknown>, ...keys: string[]): unknown {
+  for (const key of keys) {
+    const value = body[key];
+    if (value !== undefined && value !== null) return value;
+  }
+  return undefined;
+}
+
+function asNumber(value: unknown, field: string): number {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  if (typeof n !== 'number' || !Number.isFinite(n)) {
+    throw badRequest(`"${field}" must be a number.`);
+  }
+  return n;
+}
+
+function asOptionalNumber(value: unknown, field: string): number | null {
+  if (value === undefined || value === null) return null;
+  return asNumber(value, field);
+}
+
+function asInt(value: unknown, field: string, min = 0): number {
+  const n = asNumber(value, field);
+  if (!Number.isInteger(n) || n < min) {
+    throw badRequest(`"${field}" must be a whole number of at least ${min}.`);
+  }
+  return n;
+}
+
+function asOptionalInt(value: unknown, field: string, min = 0): number {
+  if (value === undefined || value === null) return 0;
+  return asInt(value, field, min);
+}
+
+function asNonEmptyString(value: unknown, field: string): string {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw badRequest(`"${field}" is required.`);
+  }
+  return value.trim();
+}
+
+function asBidMonth(value: unknown, field: string): string {
+  const s = asNonEmptyString(value, field);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(s)) {
+    throw badRequest(`"${field}" must look like "YYYY-MM".`);
+  }
+  return s;
+}
+
+function asTripDate(value: unknown, field: string): string {
+  const s = asNonEmptyString(value, field);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(`${s}T00:00:00Z`))) {
+    throw badRequest(`"${field}" must be a valid date like "2026-11-02".`);
+  }
+  return s;
+}
+
+function asPremiumMultiplier(value: unknown): PremiumMultiplier {
+  if (value === undefined || value === null) return 1;
+  const n = asNumber(value, 'premiumMultiplier');
+  if (n !== 1 && n !== 1.5 && n !== 2 && n !== 2.5 && n !== 3) {
+    throw badRequest('"premiumMultiplier" must be 1, 1.5, 2, 2.5 or 3.');
+  }
+  return n;
+}
+
+// ------------------------------------------------------------- row shapes
+
+interface TripRecord {
+  id: string;
+  monthId: string;
+  tripNumber: string;
+  tripDate: string;
+  baseTfp: number;
+  mprTopUpTfp: number;
+  sits: number;
+  boardings: number;
+  tafbMinutes: number;
+  premiumMultiplier: number;
+  premiumBaseTfp: number | null;
+  aPayTfp: number;
+  intlTfp: number;
+  reserveFlownTfp: number;
+  blockDelayMinutes: number;
+  groundDelayMinutes: number;
+  strandedMinutes: number;
+  totalCents: number;
+  lines: PayLine[];
+}
+
+interface CreditRecord {
+  id: string;
+  monthId: string;
+  label: string;
+  tfp: number;
+  kind: string;
+}
+
+interface MonthSummary {
+  id: string;
+  bidMonth: string;
+  rate: number;
+  netPct: number;
+  tripCount: number;
+  tfpTotal: number;
+  grossCents: number;
+}
+
+interface ProfileShape {
+  seniorityStep: number | null;
+  customRate: number | null;
+  netPctMode: 'preset' | 'custom';
+  netPct: number;
+}
+
+const TRIP_COLUMNS = `t.id, t.month_id, to_char(t.trip_date, 'YYYY-MM-DD') AS trip_date,
+  t.trip_number, t.base_tfp, t.mpr_top_up_tfp, t.sits, t.boardings,
+  t.tafb_minutes, t.premium_multiplier, t.premium_base_tfp, t.a_pay_tfp,
+  t.intl_tfp, t.reserve_flown_tfp, t.block_delay_minutes,
+  t.ground_delay_minutes, t.stranded_minutes, t.total_cents, t.lines`;
+
+function toTripRecord(row: QueryResultRow): TripRecord {
+  return {
+    id: row.id as string,
+    monthId: row.month_id as string,
+    tripNumber: row.trip_number as string,
+    tripDate: row.trip_date as string,
+    baseTfp: Number(row.base_tfp),
+    mprTopUpTfp: Number(row.mpr_top_up_tfp),
+    sits: Number(row.sits),
+    boardings: Number(row.boardings),
+    tafbMinutes: Number(row.tafb_minutes),
+    premiumMultiplier: Number(row.premium_multiplier),
+    premiumBaseTfp: row.premium_base_tfp === null ? null : Number(row.premium_base_tfp),
+    aPayTfp: Number(row.a_pay_tfp),
+    intlTfp: Number(row.intl_tfp),
+    reserveFlownTfp: Number(row.reserve_flown_tfp),
+    blockDelayMinutes: Number(row.block_delay_minutes),
+    groundDelayMinutes: Number(row.ground_delay_minutes),
+    strandedMinutes: Number(row.stranded_minutes),
+    totalCents: Number(row.total_cents),
+    lines: (row.lines ?? []) as PayLine[],
+  };
+}
+
+function toCreditRecord(row: QueryResultRow): CreditRecord {
+  return {
+    id: row.id as string,
+    monthId: row.month_id as string,
+    label: row.label as string,
+    tfp: Number(row.tfp),
+    kind: row.kind as string,
+  };
+}
+
+function toProfileShape(row: QueryResultRow | null): ProfileShape {
+  if (!row) {
+    return { seniorityStep: null, customRate: null, netPctMode: 'preset', netPct: 60 };
+  }
+  return {
+    seniorityStep: row.seniority_step === null ? null : Number(row.seniority_step),
+    customRate: row.custom_rate === null ? null : Number(row.custom_rate),
+    netPctMode: row.net_pct_mode as 'preset' | 'custom',
+    netPct: Number(row.net_pct),
+  };
+}
+
+// ---------------------------------------------------------- scoped lookup
+
+async function monthForUser(pool: Pool, userId: string, monthId: string) {
+  const { rows } = await pool.query(
+    'SELECT id, bid_month, rate, net_pct FROM months WHERE id = $1 AND user_id = $2',
+    [monthId, userId],
+  );
+  return rows[0] as QueryResultRow | undefined;
+}
+
+async function tripRowForUser(pool: Pool, userId: string, tripId: string) {
+  const { rows } = await pool.query(
+    `SELECT ${TRIP_COLUMNS} FROM trips t
+       JOIN months m ON m.id = t.month_id
+      WHERE t.id = $1 AND m.user_id = $2`,
+    [tripId, userId],
+  );
+  return rows[0] as QueryResultRow | undefined;
+}
+
+// ------------------------------------------------------------ trip pricing
+
+interface ParsedTripInput {
+  tripNumber: string;
+  tripDate: string;
+  baseTfp: number;
+  mprTopUpTfp: number;
+  sits: number;
+  boardings: number;
+  tafbMinutes: number;
+  premiumMultiplier: PremiumMultiplier;
+  premiumBaseTfp: number | null;
+  aPayTfp: number;
+  intlTfp: number;
+  reserveFlownTfp: number;
+  blockDelayMinutes: number;
+  groundDelayMinutes: number;
+  strandedMinutes: number;
+}
+
+/** Parse a trip body (camelCase or snake_case) — the ParsedTrip pay fields. */
+function parseTripBody(body: unknown): ParsedTripInput {
+  if (!isRecord(body)) throw badRequest('Trip body must be a JSON object.');
+  const tripNumber = asNonEmptyString(pick(body, 'tripNumber', 'trip_number'), 'tripNumber');
+  const tripDate = asTripDate(pick(body, 'tripDate', 'trip_date'), 'tripDate');
+  const baseTfp = asNumber(pick(body, 'baseTfp', 'base_tfp'), 'baseTfp');
+  if (baseTfp < 0) throw badRequest('"baseTfp" cannot be negative.');
+  const mprTopUpTfp = asOptionalNumber(pick(body, 'mprTopUpTfp', 'mpr_top_up_tfp'), 'mprTopUpTfp') ?? 0;
+  if (mprTopUpTfp < 0 || mprTopUpTfp > baseTfp) {
+    throw badRequest('"mprTopUpTfp" must be between 0 and baseTfp.');
+  }
+  return {
+    tripNumber,
+    tripDate,
+    baseTfp,
+    mprTopUpTfp,
+    sits: asOptionalInt(pick(body, 'sits'), 'sits'),
+    boardings: asOptionalInt(pick(body, 'boardings'), 'boardings'),
+    tafbMinutes: asOptionalInt(pick(body, 'tafbMinutes', 'tafb_minutes'), 'tafbMinutes'),
+    premiumMultiplier: asPremiumMultiplier(pick(body, 'premiumMultiplier', 'premium_multiplier')),
+    premiumBaseTfp: asOptionalNumber(
+      pick(body, 'premiumBaseTfp', 'premium_base_tfp'),
+      'premiumBaseTfp',
+    ),
+    aPayTfp: asOptionalNumber(pick(body, 'aPayTfp', 'a_pay_tfp'), 'aPayTfp') ?? 0,
+    intlTfp: asOptionalNumber(pick(body, 'intlTfp', 'intl_tfp'), 'intlTfp') ?? 0,
+    reserveFlownTfp:
+      asOptionalNumber(pick(body, 'reserveFlownTfp', 'reserve_flown_tfp'), 'reserveFlownTfp') ?? 0,
+    blockDelayMinutes: asOptionalInt(
+      pick(body, 'blockDelayMinutes', 'block_delay_minutes'),
+      'blockDelayMinutes',
+    ),
+    groundDelayMinutes: asOptionalInt(
+      pick(body, 'groundDelayMinutes', 'ground_delay_minutes'),
+      'groundDelayMinutes',
+    ),
+    strandedMinutes: asOptionalInt(
+      pick(body, 'strandedMinutes', 'stranded_minutes'),
+      'strandedMinutes',
+    ),
+  };
+}
+
+function priceTrip(input: ParsedTripInput, rate: number): { totalCents: number; lines: PayLine[] } {
+  const result = calculateTripPay({
+    tripNumber: input.tripNumber,
+    tripDate: input.tripDate,
+    rate,
+    baseTfp: input.baseTfp,
+    mprTopUpTfp: input.mprTopUpTfp,
+    sits: input.sits,
+    boardings: input.boardings,
+    tafbMinutes: input.tafbMinutes,
+    premiumMultiplier: input.premiumMultiplier,
+    premiumBaseTfp: input.premiumBaseTfp ?? undefined,
+    aPayTfp: input.aPayTfp,
+    intlTfp: input.intlTfp,
+    reserveFlownTfp: input.reserveFlownTfp,
+    blockDelayMinutes: input.blockDelayMinutes,
+    groundDelayMinutes: input.groundDelayMinutes,
+    strandedMinutes: input.strandedMinutes,
+  });
+  return { totalCents: Math.round(result.total * 100), lines: result.lines };
+}
+
+async function insertTrip(
+  pool: Pool,
+  monthId: string,
+  rate: number,
+  input: ParsedTripInput,
+): Promise<TripRecord> {
+  const { totalCents, lines } = priceTrip(input, rate);
+  const { rows } = await pool.query(
+    `INSERT INTO trips (month_id, trip_number, trip_date, base_tfp, mpr_top_up_tfp,
+       sits, boardings, tafb_minutes, premium_multiplier, premium_base_tfp,
+       a_pay_tfp, intl_tfp, reserve_flown_tfp, block_delay_minutes,
+       ground_delay_minutes, stranded_minutes, total_cents, lines)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+     RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
+    [
+      monthId,
+      input.tripNumber,
+      input.tripDate,
+      input.baseTfp,
+      input.mprTopUpTfp,
+      input.sits,
+      input.boardings,
+      input.tafbMinutes,
+      input.premiumMultiplier,
+      input.premiumBaseTfp,
+      input.aPayTfp,
+      input.intlTfp,
+      input.reserveFlownTfp,
+      input.blockDelayMinutes,
+      input.groundDelayMinutes,
+      input.strandedMinutes,
+      totalCents,
+      JSON.stringify(lines),
+    ],
+  );
+  return toTripRecord(rows[0]);
+}
+
+// ------------------------------------------------------------------ router
+
+export function createApiRouter(): Router {
+  const router = Router();
+  const pool: Pool = getPool();
+
+  // ------------------------------------------------------------ auth
+  router.post(
+    '/auth/signup',
+    wrap(async (req, res) => {
+      if (!isRecord(req.body)) throw badRequest('Body must be a JSON object.');
+      const username = asNonEmptyString(req.body.username, 'username');
+      if (username.length < 3 || username.length > 30 || /\s/.test(username)) {
+        throw badRequest('Username must be 3–30 characters with no spaces.');
+      }
+      const password = req.body.password;
+      if (typeof password !== 'string' || password.length < 8) {
+        throw badRequest('Password must be at least 8 characters.');
+      }
+      const passwordHash = await hashPassword(password);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const { rows } = await client.query(
+          'INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id, username',
+          [username, passwordHash],
+        );
+        const userId = rows[0].id as string;
+        // New accounts are comped (Sera's rule: owner + friends-code users).
+        await client.query(
+          `INSERT INTO subscriptions (user_id, status, discount_percent)
+           VALUES ($1, 'comped', 100)`,
+          [userId],
+        );
+        await client.query('COMMIT');
+        const token = await createSession(pool, userId);
+        res.status(201).json({ token, username: rows[0].username as string });
+      } catch (err) {
+        await client.query('ROLLBACK');
+        if ((err as { code?: string }).code === '23505') {
+          throw new ApiError(409, 'That username is already taken.');
+        }
+        throw err;
+      } finally {
+        client.release();
+      }
+    }),
+  );
+
+  router.post(
+    '/auth/signin',
+    wrap(async (req, res) => {
+      if (!isRecord(req.body)) throw badRequest('Body must be a JSON object.');
+      const username = asNonEmptyString(req.body.username, 'username');
+      const password = req.body.password;
+      if (typeof password !== 'string') throw badRequest('Password is required.');
+      const { rows } = await pool.query(
+        'SELECT id, username, password_hash FROM users WHERE username = $1',
+        [username],
+      );
+      const user = rows[0] as QueryResultRow | undefined;
+      if (!user || !(await verifyPassword(password, user.password_hash as string))) {
+        throw new ApiError(401, 'Incorrect username or password.');
+      }
+      const token = await createSession(pool, user.id as string);
+      res.json({ token, username: user.username as string });
+    }),
+  );
+
+  router.post(
+    '/auth/signout',
+    requireAuth,
+    wrap(async (req, res) => {
+      const token = requestToken(req);
+      if (token) await deleteSession(pool, token);
+      res.json({ ok: true });
+    }),
+  );
+
+  router.get(
+    '/auth/me',
+    requireAuth,
+    wrap(async (req, res) => {
+      res.json({ username: req.user!.username });
+    }),
+  );
+
+  // ------------------------------------------------------------ state
+  router.get(
+    '/state',
+    requireAuth,
+    wrap(async (req, res) => {
+      const userId = req.user!.id;
+      const profileRows = await pool.query(
+        'SELECT seniority_step, custom_rate, net_pct_mode, net_pct FROM profiles WHERE user_id = $1',
+        [userId],
+      );
+      const monthRows = await pool.query(
+        'SELECT id, bid_month, rate, net_pct FROM months WHERE user_id = $1 ORDER BY bid_month',
+        [userId],
+      );
+      const months = [];
+      for (const m of monthRows.rows) {
+        const tripRows = await pool.query(
+          `SELECT ${TRIP_COLUMNS} FROM trips t WHERE t.month_id = $1 ORDER BY t.trip_date, t.trip_number`,
+          [m.id],
+        );
+        const creditRows = await pool.query(
+          'SELECT id, month_id, label, tfp, kind FROM credits WHERE month_id = $1 ORDER BY created_at',
+          [m.id],
+        );
+        months.push({
+          id: m.id as string,
+          bidMonth: m.bid_month as string,
+          rate: Number(m.rate),
+          netPct: Number(m.net_pct),
+          trips: tripRows.rows.map(toTripRecord),
+          credits: creditRows.rows.map(toCreditRecord),
+        });
+      }
+      res.json({ profile: toProfileShape(profileRows.rows[0] ?? null), months });
+    }),
+  );
+
+  // ------------------------------------------------------------ profile
+  router.post(
+    '/profile',
+    requireAuth,
+    wrap(async (req, res) => {
+      if (!isRecord(req.body)) throw badRequest('Body must be a JSON object.');
+      const seniorityStepRaw = pick(req.body, 'seniorityStep', 'seniority_step');
+      const seniorityStep =
+        seniorityStepRaw === undefined || seniorityStepRaw === null
+          ? null
+          : asInt(seniorityStepRaw, 'seniorityStep', 1);
+      if (seniorityStep !== null && seniorityStep > 14) {
+        throw badRequest('"seniorityStep" must be between 1 and 14.');
+      }
+      const customRateRaw = pick(req.body, 'customRate', 'custom_rate');
+      const customRate =
+        customRateRaw === undefined || customRateRaw === null
+          ? null
+          : asNumber(customRateRaw, 'customRate');
+      if (customRate !== null && customRate <= 0) {
+        throw badRequest('"customRate" must be a positive number.');
+      }
+      const netPctModeRaw = pick(req.body, 'netPctMode', 'net_pct_mode');
+      const netPctMode =
+        netPctModeRaw === undefined || netPctModeRaw === null ? 'preset' : netPctModeRaw;
+      if (netPctMode !== 'preset' && netPctMode !== 'custom') {
+        throw badRequest('"netPctMode" must be "preset" or "custom".');
+      }
+      const netPctRaw = pick(req.body, 'netPct', 'net_pct');
+      const netPct = netPctRaw === undefined || netPctRaw === null ? 60 : asNumber(netPctRaw, 'netPct');
+      if (netPct < 0 || netPct > 100) throw badRequest('"netPct" must be between 0 and 100.');
+      const { rows } = await pool.query(
+        `INSERT INTO profiles (user_id, seniority_step, custom_rate, net_pct_mode, net_pct, updated_at)
+         VALUES ($1,$2,$3,$4,$5, now())
+         ON CONFLICT (user_id) DO UPDATE
+           SET seniority_step = EXCLUDED.seniority_step,
+               custom_rate = EXCLUDED.custom_rate,
+               net_pct_mode = EXCLUDED.net_pct_mode,
+               net_pct = EXCLUDED.net_pct,
+               updated_at = now()
+         RETURNING seniority_step, custom_rate, net_pct_mode, net_pct`,
+        [req.user!.id, seniorityStep, customRate, netPctMode, netPct],
+      );
+      res.json(toProfileShape(rows[0]));
+    }),
+  );
+
+  // ------------------------------------------------------------ months
+  router.post(
+    '/months',
+    requireAuth,
+    wrap(async (req, res) => {
+      if (!isRecord(req.body)) throw badRequest('Body must be a JSON object.');
+      const bidMonth = asBidMonth(pick(req.body, 'bidMonth', 'bid_month'), 'bidMonth');
+      const rate = asNumber(pick(req.body, 'rate'), 'rate');
+      if (rate <= 0) throw badRequest('"rate" must be a positive number.');
+      const netPctRaw = pick(req.body, 'netPct', 'net_pct');
+      const netPct = netPctRaw === undefined || netPctRaw === null ? 60 : asNumber(netPctRaw, 'netPct');
+      if (netPct < 0 || netPct > 100) throw badRequest('"netPct" must be between 0 and 100.');
+      const { rows } = await pool.query(
+        `INSERT INTO months (user_id, bid_month, rate, net_pct, updated_at)
+         VALUES ($1,$2,$3,$4, now())
+         ON CONFLICT (user_id, bid_month) DO UPDATE
+           SET rate = EXCLUDED.rate, net_pct = EXCLUDED.net_pct, updated_at = now()
+         RETURNING id, bid_month, rate, net_pct`,
+        [req.user!.id, bidMonth, rate, netPct],
+      );
+      const m = rows[0];
+      res.json({
+        id: m.id as string,
+        bidMonth: m.bid_month as string,
+        rate: Number(m.rate),
+        netPct: Number(m.net_pct),
+      });
+    }),
+  );
+
+  router.get(
+    '/months',
+    requireAuth,
+    wrap(async (req, res) => {
+      const { rows } = await pool.query(
+        `SELECT m.id, m.bid_month, m.rate, m.net_pct,
+           COALESCE((SELECT COUNT(*) FROM trips t WHERE t.month_id = m.id), 0) AS trip_count,
+           COALESCE((SELECT SUM(t.base_tfp + t.sits + t.boardings * 0.5)
+                       FROM trips t WHERE t.month_id = m.id), 0)
+             + COALESCE((SELECT SUM(c.tfp) FROM credits c WHERE c.month_id = m.id), 0) AS tfp_total,
+           COALESCE((SELECT SUM(t.total_cents) FROM trips t WHERE t.month_id = m.id), 0)
+             + COALESCE((SELECT SUM(c.tfp) FROM credits c WHERE c.month_id = m.id), 0)
+               * m.rate * 100 AS gross_cents
+           FROM months m WHERE m.user_id = $1 ORDER BY m.bid_month DESC`,
+        [req.user!.id],
+      );
+      const summaries: MonthSummary[] = rows.map((m) => ({
+        id: m.id as string,
+        bidMonth: m.bid_month as string,
+        rate: Number(m.rate),
+        netPct: Number(m.net_pct),
+        tripCount: Number(m.trip_count),
+        tfpTotal: Math.round(Number(m.tfp_total) * 10) / 10,
+        grossCents: Math.round(Number(m.gross_cents)),
+      }));
+      res.json(summaries);
+    }),
+  );
+
+  router.delete(
+    '/months/:id',
+    requireAuth,
+    wrap(async (req, res) => {
+      const { rowCount } = await pool.query(
+        'DELETE FROM months WHERE id = $1 AND user_id = $2',
+        [param(req, 'id'), req.user!.id],
+      );
+      if (rowCount === 0) throw notFound('Month not found.');
+      res.json({ ok: true });
+    }),
+  );
+
+  // ------------------------------------------------------------ trips
+  router.post(
+    '/months/:id/trips',
+    requireAuth,
+    wrap(async (req, res) => {
+      const month = await monthForUser(pool, req.user!.id, param(req, 'id'));
+      if (!month) throw notFound('Month not found.');
+      const input = parseTripBody(req.body);
+      const record = await insertTrip(pool, month.id as string, Number(month.rate), input);
+      res.status(201).json(record);
+    }),
+  );
+
+  router.put(
+    '/trips/:id',
+    requireAuth,
+    wrap(async (req, res) => {
+      const existing = await tripRowForUser(pool, req.user!.id, param(req, 'id'));
+      if (!existing) throw notFound('Trip not found.');
+      const month = await monthForUser(pool, req.user!.id, existing.month_id as string);
+      if (!month) throw notFound('Month not found.');
+      const input = parseTripBody(req.body);
+      const { totalCents, lines } = priceTrip(input, Number(month.rate));
+      const { rows } = await pool.query(
+        `UPDATE trips SET trip_number = $2, trip_date = $3, base_tfp = $4,
+           mpr_top_up_tfp = $5, sits = $6, boardings = $7, tafb_minutes = $8,
+           premium_multiplier = $9, premium_base_tfp = $10, a_pay_tfp = $11,
+           intl_tfp = $12, reserve_flown_tfp = $13, block_delay_minutes = $14,
+           ground_delay_minutes = $15, stranded_minutes = $16,
+           total_cents = $17, lines = $18, updated_at = now()
+         WHERE id = $1
+         RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
+        [
+          param(req, 'id'),
+          input.tripNumber,
+          input.tripDate,
+          input.baseTfp,
+          input.mprTopUpTfp,
+          input.sits,
+          input.boardings,
+          input.tafbMinutes,
+          input.premiumMultiplier,
+          input.premiumBaseTfp,
+          input.aPayTfp,
+          input.intlTfp,
+          input.reserveFlownTfp,
+          input.blockDelayMinutes,
+          input.groundDelayMinutes,
+          input.strandedMinutes,
+          totalCents,
+          JSON.stringify(lines),
+        ],
+      );
+      res.json(toTripRecord(rows[0]));
+    }),
+  );
+
+  router.delete(
+    '/trips/:id',
+    requireAuth,
+    wrap(async (req, res) => {
+      const { rowCount } = await pool.query(
+        `DELETE FROM trips t USING months m
+          WHERE t.id = $1 AND t.month_id = m.id AND m.user_id = $2`,
+        [param(req, 'id'), req.user!.id],
+      );
+      if (rowCount === 0) throw notFound('Trip not found.');
+      res.json({ ok: true });
+    }),
+  );
+
+  // ------------------------------------------------------------ credits
+  const CREDIT_KINDS = new Set(['sick', 'vacation', 'pay_protected', 'training', 'other']);
+
+  router.post(
+    '/months/:id/credits',
+    requireAuth,
+    wrap(async (req, res) => {
+      const month = await monthForUser(pool, req.user!.id, param(req, 'id'));
+      if (!month) throw notFound('Month not found.');
+      if (!isRecord(req.body)) throw badRequest('Body must be a JSON object.');
+      const label = asNonEmptyString(req.body.label, 'label');
+      const tfp = asNumber(pick(req.body, 'tfp'), 'tfp');
+      if (tfp <= 0) throw badRequest('"tfp" must be a positive number.');
+      const kindRaw = pick(req.body, 'kind');
+      const kind = kindRaw === undefined || kindRaw === null ? 'other' : String(kindRaw);
+      if (!CREDIT_KINDS.has(kind)) {
+        throw badRequest('"kind" must be sick, vacation, pay_protected, training or other.');
+      }
+      const { rows } = await pool.query(
+        `INSERT INTO credits (month_id, label, tfp, kind)
+         VALUES ($1,$2,$3,$4) RETURNING id, month_id, label, tfp, kind`,
+        [month.id, label, tfp, kind],
+      );
+      res.status(201).json(toCreditRecord(rows[0]));
+    }),
+  );
+
+  router.delete(
+    '/credits/:id',
+    requireAuth,
+    wrap(async (req, res) => {
+      const { rowCount } = await pool.query(
+        `DELETE FROM credits c USING months m
+          WHERE c.id = $1 AND c.month_id = m.id AND m.user_id = $2`,
+        [param(req, 'id'), req.user!.id],
+      );
+      if (rowCount === 0) throw notFound('Credit not found.');
+      res.json({ ok: true });
+    }),
+  );
+
+  // ------------------------------------------------------------ paystubs
+  interface PaystubLineInput {
+    description: string;
+    rate: number | null;
+    hours: number | null;
+    amountCents: number;
+  }
+
+  function parsePaystubLines(value: unknown): PaystubLineInput[] {
+    if (!Array.isArray(value)) throw badRequest('"lines" must be an array.');
+    return value.map((line, i) => {
+      if (!isRecord(line)) throw badRequest(`"lines[${i}]" must be an object.`);
+      return {
+        description: asNonEmptyString(line.description, `lines[${i}].description`),
+        rate: asOptionalNumber(pick(line, 'rate'), `lines[${i}].rate`),
+        hours: asOptionalNumber(pick(line, 'hours'), `lines[${i}].hours`),
+        // Amounts may be negative: payroll adjustments, not errors.
+        amountCents: (() => {
+          const n = asNumber(pick(line, 'amountCents', 'amount_cents'), `lines[${i}].amountCents`);
+          if (!Number.isInteger(n)) {
+            throw badRequest(`"lines[${i}].amountCents" must be a whole number of cents.`);
+          }
+          return n;
+        })(),
+      };
+    });
+  }
+
+  function toPaystubRecord(row: QueryResultRow) {
+    return {
+      id: row.id as string,
+      tripMonth: row.trip_month as string,
+      payMonth: (row.pay_month as string | null) ?? null,
+      lines: (row.lines ?? []) as PaystubLineInput[],
+      totalGrossCents:
+        row.total_gross_cents === null ? null : Number(row.total_gross_cents),
+      totalNetCents: row.total_net_cents === null ? null : Number(row.total_net_cents),
+    };
+  }
+
+  router.post(
+    '/paystubs',
+    requireAuth,
+    wrap(async (req, res) => {
+      if (!isRecord(req.body)) throw badRequest('Body must be a JSON object.');
+      const tripMonth = asBidMonth(pick(req.body, 'tripMonth', 'trip_month'), 'tripMonth');
+      const payMonthRaw = pick(req.body, 'payMonth', 'pay_month');
+      const payMonth =
+        payMonthRaw === undefined || payMonthRaw === null
+          ? null
+          : asBidMonth(payMonthRaw, 'payMonth');
+      const lines = parsePaystubLines(pick(req.body, 'lines') ?? []);
+      const totalGrossCents = asOptionalInt(
+        pick(req.body, 'totalGrossCents', 'total_gross_cents'),
+        'totalGrossCents',
+      );
+      const totalNetCents = asOptionalInt(
+        pick(req.body, 'totalNetCents', 'total_net_cents'),
+        'totalNetCents',
+      );
+      // asOptionalInt returns 0 for missing — distinguish null from 0.
+      const gross =
+        pick(req.body, 'totalGrossCents', 'total_gross_cents') == null
+          ? null
+          : totalGrossCents;
+      const net =
+        pick(req.body, 'totalNetCents', 'total_net_cents') == null ? null : totalNetCents;
+      const { rows } = await pool.query(
+        `INSERT INTO paystubs (user_id, trip_month, pay_month, lines, total_gross_cents, total_net_cents)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (user_id, trip_month) DO UPDATE
+           SET pay_month = EXCLUDED.pay_month, lines = EXCLUDED.lines,
+               total_gross_cents = EXCLUDED.total_gross_cents,
+               total_net_cents = EXCLUDED.total_net_cents
+         RETURNING id, trip_month, pay_month, lines, total_gross_cents, total_net_cents`,
+        [req.user!.id, tripMonth, payMonth, JSON.stringify(lines), gross, net],
+      );
+      res.json(toPaystubRecord(rows[0]));
+    }),
+  );
+
+  router.get(
+    '/paystubs',
+    requireAuth,
+    wrap(async (req, res) => {
+      const { rows } = await pool.query(
+        `SELECT id, trip_month, pay_month, lines, total_gross_cents, total_net_cents
+           FROM paystubs WHERE user_id = $1 ORDER BY trip_month DESC`,
+        [req.user!.id],
+      );
+      res.json(rows.map(toPaystubRecord));
+    }),
+  );
+
+  router.delete(
+    '/paystubs/:id',
+    requireAuth,
+    wrap(async (req, res) => {
+      const { rowCount } = await pool.query(
+        'DELETE FROM paystubs WHERE id = $1 AND user_id = $2',
+        [param(req, 'id'), req.user!.id],
+      );
+      if (rowCount === 0) throw notFound('Paystub not found.');
+      res.json({ ok: true });
+    }),
+  );
+
+  // ------------------------------------------------------------ import
+  router.post(
+    '/import',
+    requireAuth,
+    wrap(async (req, res) => {
+      if (!isRecord(req.body)) throw badRequest('Body must be a JSON object.');
+      const state = pick(req.body, 'state');
+      if (!isRecord(state)) throw badRequest('"state" must be the getstate export object.');
+      const userId = req.user!.id;
+      let importedMonths = 0;
+      let importedTrips = 0;
+      let importedCredits = 0;
+
+      // Profile — tolerant field names (contract §5).
+      const profileRaw = pick(state, 'profile');
+      if (isRecord(profileRaw)) {
+        const seniorityStepRaw = pick(profileRaw, 'seniorityStep', 'seniority_step');
+        const customRateRaw = pick(profileRaw, 'customRate', 'custom_rate');
+        const netPctModeRaw = pick(profileRaw, 'netPctMode', 'net_pct_mode');
+        const netPctRaw = pick(profileRaw, 'netPct', 'net_pct');
+        const existing = await pool.query(
+          'SELECT seniority_step, custom_rate, net_pct_mode, net_pct FROM profiles WHERE user_id = $1',
+          [userId],
+        );
+        const current = toProfileShape(existing.rows[0] ?? null);
+        const seniorityStep =
+          seniorityStepRaw === undefined
+            ? current.seniorityStep
+            : seniorityStepRaw === null
+              ? null
+              : asInt(seniorityStepRaw, 'profile.seniorityStep', 1);
+        if (seniorityStep !== null && seniorityStep > 14) {
+          throw badRequest('"profile.seniorityStep" must be between 1 and 14.');
+        }
+        const customRate =
+          customRateRaw === undefined
+            ? current.customRate
+            : customRateRaw === null
+              ? null
+              : asNumber(customRateRaw, 'profile.customRate');
+        const netPctMode =
+          netPctModeRaw === undefined
+            ? current.netPctMode
+            : (String(netPctModeRaw) as 'preset' | 'custom');
+        if (netPctMode !== 'preset' && netPctMode !== 'custom') {
+          throw badRequest('"profile.netPctMode" must be "preset" or "custom".');
+        }
+        const netPct =
+          netPctRaw === undefined ? current.netPct : asNumber(netPctRaw, 'profile.netPct');
+        await pool.query(
+          `INSERT INTO profiles (user_id, seniority_step, custom_rate, net_pct_mode, net_pct, updated_at)
+           VALUES ($1,$2,$3,$4,$5, now())
+           ON CONFLICT (user_id) DO UPDATE
+             SET seniority_step = EXCLUDED.seniority_step,
+                 custom_rate = EXCLUDED.custom_rate,
+                 net_pct_mode = EXCLUDED.net_pct_mode,
+                 net_pct = EXCLUDED.net_pct,
+                 updated_at = now()`,
+          [userId, seniorityStep, customRate, netPctMode, netPct],
+        );
+      }
+
+      // Months — an array, or an object keyed by bid month (contract §5).
+      const monthsRaw = pick(state, 'months');
+      const monthEntries: { key: string | null; value: unknown }[] = [];
+      if (Array.isArray(monthsRaw)) {
+        for (const m of monthsRaw) monthEntries.push({ key: null, value: m });
+      } else if (isRecord(monthsRaw)) {
+        for (const [key, value] of Object.entries(monthsRaw)) {
+          monthEntries.push({ key, value });
+        }
+      } else if (monthsRaw !== undefined && monthsRaw !== null) {
+        throw badRequest('"state.months" must be an array or an object keyed by bid month.');
+      }
+
+      for (const { key, value } of monthEntries) {
+        if (!isRecord(value)) continue;
+        const bidMonth = asBidMonth(
+          pick(value, 'bidMonth', 'bid_month') ?? key,
+          'month.bidMonth',
+        );
+        const rate = asNumber(pick(value, 'rate'), `month ${bidMonth} rate`);
+        if (rate <= 0) throw badRequest(`Month ${bidMonth}: "rate" must be positive.`);
+        const netPctRaw = pick(value, 'netPct', 'net_pct');
+        const netPct =
+          netPctRaw === undefined || netPctRaw === null ? 60 : asNumber(netPctRaw, 'netPct');
+        const { rows: monthRows } = await pool.query(
+          `INSERT INTO months (user_id, bid_month, rate, net_pct, updated_at)
+           VALUES ($1,$2,$3,$4, now())
+           ON CONFLICT (user_id, bid_month) DO UPDATE
+             SET rate = EXCLUDED.rate, net_pct = EXCLUDED.net_pct, updated_at = now()
+           RETURNING id, rate`,
+          [userId, bidMonth, rate, netPct],
+        );
+        const monthId = monthRows[0].id as string;
+        const monthRate = Number(monthRows[0].rate);
+        importedMonths += 1;
+
+        // Trips — upsert by trip number within the month. Re-priced
+        // server-side so stored totals always match the pay engine.
+        const tripsRaw = pick(value, 'trips');
+        if (Array.isArray(tripsRaw)) {
+          for (const tripRaw of tripsRaw) {
+            if (!isRecord(tripRaw)) continue;
+            const tripNumberRaw = pick(tripRaw, 'tripNumber', 'trip_number');
+            const tripDateRaw = pick(tripRaw, 'tripDate', 'trip_date');
+            const baseTfpRaw = pick(tripRaw, 'baseTfp', 'base_tfp');
+            // A trip without its identifying pay fields cannot be priced;
+            // skip it rather than aborting the whole import.
+            if (
+              typeof tripNumberRaw !== 'string' ||
+              tripNumberRaw.trim() === '' ||
+              typeof tripDateRaw !== 'string' ||
+              (typeof baseTfpRaw !== 'number' && typeof baseTfpRaw !== 'string')
+            ) {
+              continue;
+            }
+            const input = parseTripBody(tripRaw);
+            const { rows: existingTrips } = await pool.query(
+              'SELECT id FROM trips WHERE month_id = $1 AND trip_number = $2',
+              [monthId, input.tripNumber],
+            );
+            if (existingTrips.length > 0) {
+              const { totalCents, lines } = priceTrip(input, monthRate);
+              await pool.query(
+                `UPDATE trips SET trip_date = $2, base_tfp = $3, mpr_top_up_tfp = $4,
+                   sits = $5, boardings = $6, tafb_minutes = $7,
+                   premium_multiplier = $8, premium_base_tfp = $9, a_pay_tfp = $10,
+                   intl_tfp = $11, reserve_flown_tfp = $12, block_delay_minutes = $13,
+                   ground_delay_minutes = $14, stranded_minutes = $15,
+                   total_cents = $16, lines = $17, updated_at = now()
+                 WHERE id = $1`,
+                [
+                  existingTrips[0].id,
+                  input.tripDate,
+                  input.baseTfp,
+                  input.mprTopUpTfp,
+                  input.sits,
+                  input.boardings,
+                  input.tafbMinutes,
+                  input.premiumMultiplier,
+                  input.premiumBaseTfp,
+                  input.aPayTfp,
+                  input.intlTfp,
+                  input.reserveFlownTfp,
+                  input.blockDelayMinutes,
+                  input.groundDelayMinutes,
+                  input.strandedMinutes,
+                  totalCents,
+                  JSON.stringify(lines),
+                ],
+              );
+            } else {
+              await insertTrip(pool, monthId, monthRate, input);
+            }
+            importedTrips += 1;
+          }
+        }
+
+        // Credits — the export is the month's full credit list, so replace
+        // the month's credits with the imported ones.
+        const creditsRaw = pick(value, 'credits');
+        if (Array.isArray(creditsRaw)) {
+          await pool.query('DELETE FROM credits WHERE month_id = $1', [monthId]);
+          for (const creditRaw of creditsRaw) {
+            if (!isRecord(creditRaw)) continue;
+            const label = pick(creditRaw, 'label');
+            const tfp = pick(creditRaw, 'tfp');
+            if (typeof label !== 'string' || label.trim() === '') continue;
+            if (typeof tfp !== 'number' || !(tfp > 0)) continue;
+            const kindRaw = pick(creditRaw, 'kind');
+            const kind =
+              typeof kindRaw === 'string' && CREDIT_KINDS.has(kindRaw) ? kindRaw : 'other';
+            await pool.query(
+              'INSERT INTO credits (month_id, label, tfp, kind) VALUES ($1,$2,$3,$4)',
+              [monthId, label.trim(), tfp, kind],
+            );
+            importedCredits += 1;
+          }
+        }
+      }
+
+      res.json({ importedMonths, importedTrips, importedCredits });
+    }),
+  );
+
+  return router;
+}
+
+/** Error handler: `{error}` JSON, proper status, no stacks or SQL. */
+export function apiErrorHandler(
+  err: unknown,
+  _req: Request,
+  res: Response,
+  _next: NextFunction,
+): void {
+  if (err instanceof ApiError) {
+    res.status(err.status).json({ error: err.message });
+    return;
+  }
+  if (err instanceof SyntaxError) {
+    res.status(400).json({ error: 'Request body is not valid JSON.' });
+    return;
+  }
+  const code = (err as { code?: string }).code;
+  if (code === '23505') {
+    res.status(409).json({ error: 'That already exists.' });
+    return;
+  }
+  if (code === '23503') {
+    res.status(400).json({ error: 'Referenced record does not exist.' });
+    return;
+  }
+  console.error('API error:', err);
+  res.status(500).json({ error: 'Something went wrong.' });
+}

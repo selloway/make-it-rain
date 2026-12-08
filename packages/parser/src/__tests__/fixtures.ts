@@ -1,0 +1,222 @@
+/**
+ * OCR-shaped test fixtures. These mimic Tesseract output on the real
+ * screenshots — line order and spacing as OCR returns them, with the
+ * layout quirks (interleaved two-column roster, ETD badges, layover
+ * hotel rows) intact.
+ *
+ * Sources:
+ * - Trip 30030 app view: ~/workspace/user/files/298EA288-...-photo-48C20E5C-....jpg
+ * - Trip 30030 roster: ~/workspace/user/files/6445E144-...-photo-3EDAC479-....jpg
+ * - Trip 011397 app view: ~/workspace/user/files/B9D6F21F-...-photo-91509A0B-....jpg
+ * - Trip 011397 roster: ~/workspace/user/files/1EDA556E-...-photo-02EE3E83-....jpg
+ * - Trip 40033 app view: ~/workspace/user/files/45055AB3-...-photo-B22FF87F-....jpg
+ * - October paystub: ~/workspace/research_notes/paystub-format-dec2026/paystub-sample.jpg
+ */
+
+export const TRIP_30030_FORMAT1 = `Nov 02 05:45 - Nov 03 23:02 (2d)
+Trip
+30030
+Pos Stn Layovers
+FD ANC GEG
+25:33h
+CR/TFP 12.5 FAR block time 7:50h
+Details Offer Details
+Nov 02 06:35 - Nov 02 11:20
+AS 75
+ANC - SEA
+Pos AC Block
+FD 8CN 3:45h
+Nov 02 13:08 - Nov 02 14:06
+AS 355
+SEA - GEG
+Pos AC Block
+FD 9CE 0:58h
+Nov 02 14:21 - Nov 03 15:54
+GEG - The Davenport Tower
+25:33h
+Nov 03 16:40 - Nov 03 17:55
+AS 423
+GEG - SEA
+Pos AC Pnr
+DH 39M AWAPMC
+Nov 03 20:23 - Nov 03 22:47
+ETD: +0:25
+AS 408
+SEA - ANC
+Pos AC Block
+FD 39M 3:24h`;
+
+export const TRIP_30030_FORMAT2 = `Roster Trip Information
+Trip Id: 30030
+Operates: Only on Mon 02Nov2026
+Day Flight Departure-Arrival Start End Block A/C Cnx PNR CR/TFP
+Duty start 05:45
+02Nov 075 ANC-SEA 06:35 11:20 03:45 8CN* 01:48 4.0 / 4.0
+02Nov 355 SEA-GEG 13:08 14:06 00:58 9CE 1.0 / 1.0
+Duty end 14:21
+The Davenport Tower (509) 789-6965
+Spokane Limousine (509) 747-9235
+Duty start 15:54
+03Nov DH 423 GEG-SEA 16:40 17:55 - 39M* 02:28 AWAPMC 1.0 / 1.0
+03Nov 408 SEA-ANC 20:23 22:47 03:24 39M 4.0 / 4.0
+Duty end 23:02
+Duty Summary Trip Summary
+Duty: 07:36 Pos: FD
+Block: 04:43 Homebase: ANC
+Rest: 25:33 Duty Time: 15:44
+Subtotal CR/TFP: 5.0 / 5.0 Block Time: 08:07
+Sit Pay: 0.0 / 0.0 Subtotal CR/TFP: 10.0 / 10.0
+Boarding Pay: 0.0 / 1.0 Sit Pay: 1.0 / 1.0
+Total CR/TFP: 5.0 / 6.0 Boarding Pay: 0.0 / 1.5
+Duty: 08:08 Total CR/TFP: 11.0 / 12.5
+Block: 03:24 Trip Days: 2
+Rest: - TAFB: 41:17
+Subtotal CR/TFP: 5.0 / 5.0 Training Tag: -
+Sit Pay: 1.0 / 1.0
+Boarding Pay: 0.0 / 0.5
+Total CR/TFP: 6.0 / 6.5`;
+
+export const TRIP_011397_FORMAT1 = `Nov 23 10:07 - Nov 24 16:31 (2d)
+Trip
+011397
+Pos Stn Layovers
+FC ANC JNU
+17:29h
+2
+CR/TFP 12.1 FAR block time 2:55h
+Details
+Nov 23 11:07 - Nov 23 12:48
+FDHNN ANC - JNU
+0d 1:41h
+Nov 23 13:03 - Nov 24 06:32
+JNU - FOUR POINTS SHERATON
+17:29h
+Nov 24 07:27 - Nov 24 08:31
+ETD: +0:10
+AS 60
+JNU - KTN
+Pos AC Block
+FC 39M 1:04h
+Nov 24 09:36 - Nov 24 12:45
+ETD: +0:16
+AS 60
+KTN - SEA
+Pos AC Block
+FC 39M 2:09h
+Nov 24 13:55 - Nov 24 16:16
+FDHNN SEA - ANC
+0d 3:21h`;
+
+export const TRIP_011397_FORMAT2 = `Roster Trip Information
+Trip Id: 011397
+Operates: Only on Mon 23Nov2026
+Day Flight Departure-Arrival Start End Block A/C Cnx PNR CR/TFP
+Duty start 10:07
+23Nov FDHNN ANC-JNU 11:07 12:48 - - 1.8 / 1.8
+Duty end 13:03
+FOUR POINTS SHERATON (907) 586-6900
+Juneau Taxi & Tours (907) 723-9797
+Duty start 06:32
+24Nov 060 JNU-KTN 07:27 08:31 01:04 39M 01:05 1.0 / 1.0
+24Nov 060 KTN-SEA 09:36 12:45 02:09 39M 01:10 2.1 / 2.1
+24Nov FDHNN SEA-ANC 13:55 16:16 - - 4.0 / 4.0
+Duty end 16:31
+Duty Summary Trip Summary
+Duty: 02:56 Pos: FC
+Block: 00:00 Homebase: ANC
+Rest: 17:29 Duty Time: 12:55
+Subtotal CR/TFP: 4.0 / 4.0 Block Time: 03:13
+Sit Pay: 0.0 / 0.0 Subtotal CR/TFP: 11.1 / 11.1
+Boarding Pay: 0.0 / 0.0 Sit Pay: 0.0 / 0.0
+Total CR/TFP: 4.0 / 4.0 Boarding Pay: 0.0 / 1.0
+Duty: 09:59 Total CR/TFP: 11.1 / 12.1
+Block: 03:13 Trip Days: 2
+Rest: - TAFB: 30:24
+Subtotal CR/TFP: 7.1 / 7.1 Training Tag: -
+Sit Pay: 0.0 / 0.0
+Boarding Pay: 0.0 / 1.0
+Total CR/TFP: 7.1 / 8.1
+Crews on trip
+Jane Doe 123456
+John Smith 789012`;
+
+export const TRIP_40033_FORMAT1 = `Dec 16 04:46 - Dec 17 06:46 (2d)
+Trip
+40033
+Pos Stn Layovers
+FB ANC FAI
+14:11h
+CR/TFP 12.5 FAR block time 5:03h
+Details Trade Offers
+Advertise Remark early report, 2nd day.
+Dec 16 05:46 - Dec 16 07:39
+AS 55
+ANC - SCC
+Pos AC Block
+FB 73W 1:53h
+Dec 16 08:23 - Dec 16 10:12
+AS 55
+SCC - ANC
+Pos AC Block
+FB 73W 1:49h
+Dec 16 12:55 - Dec 16 13:59
+QX 2302
+ANC - FAI
+Pos AC
+DH E75
+Dec 16 14:14 - Dec 17 04:25
+FAI - Westmark Fairbanks Hotel
+14:11h
+Dec 17 05:10 - Dec 17 06:31
+AS 216
+FAI - ANC
+Pos AC Block
+FB 73W 1:21h`;
+
+/** Same as TRIP_30030_FORMAT1 but with an OCR misread in the headline number. */
+export const TRIP_30030_FORMAT1_OCR_NOISE = TRIP_30030_FORMAT1.replace(
+  'CR/TFP 12.5',
+  'CR/TFP l2.5',
+);
+
+/**
+ * October paystub (pay = September trips), OCR-shaped. The 14 Current
+ * lines: 13 with nonzero Current earnings plus the $0 FA - DAY Per Diem
+ * line (the per-diem pair the reconciler needs). Gross $6,733.20,
+ * net $3,841.68. Taxes/deductions sections are present to prove the
+ * parser ignores them.
+ */
+export const OCTOBER_PAYSTUB = `HOURS AND EARNINGS / ($) = PBP Eligible Earnings
+Description Rate Current Hours Current Earnings YTD Hours YTD Earnings
+Airport Parking 75.00 150.00
+FA - Block Delay ($) 43.780000 0.30 13.13 7.20 291.98
+FA - Boarding Pay ($) 43.780000 2.00 87.56 49.50 2,044.13
+FA - First FA Pay ($) 4.000000 17.60 70.40 103.60 414.40
+FA - Delay Pay ($) 43.780000 0.80 35.02 12.50 513.62
+FA - RON PerDiem (non-taxable) 2.800000 95.77 268.16 1,158.33 3,228.99
+Off - State Sick (Flight) ($) 43.780000 15.20 665.46 29.80 1,232.90
+Duty Period Minimum ($) 43.780000 3.90 170.74 30.70 1,243.90
+Off - Vacation (Flight) ($) 43.780000 28.00 1,225.84 28.00 1,225.84
+Sit Pay ($) 43.780000 1.00 43.78 8.00 339.68
+FA - 1.5 Trip Pay ($) 65.670000 2.10 137.91 55.70 3,397.16
+FA - 1.0 Trip Pay ($) 43.780000 6.00 262.68 227.90 9,524.05
+FA - 2.0 Trip Pay ($) 87.560000 42.00 3,677.52 158.60 13,103.24
+FA - DAY Per Diem (taxable) 0.00 0.00 86.50 238.93
+TOTAL: 214.67 6,733.20 2,257.93 50,147.55
+TAXES
+Description Current YTD
+Fed Withholding 852.46 5,951.07
+Fed MED/EE 90.60 672.54
+TOTAL: 1,357.65 9,827.21
+TOTAL GROSS FED TAXABLE GROSS TOTAL TAXES TOTAL DEDUCTIONS NET PAY
+Current 6,733.20 5,513.18 1,357.65 1,533.87 3,841.68
+YTD 50,147.55 41,465.84 9,827.21 11,425.50 28,894.84`;
+
+/** Negative MPR adjustment line (YTD -$385.00) — parses, never errors. */
+export const PAYSTUB_NEGATIVE_MPR = `HOURS AND EARNINGS / ($) = PBP Eligible Earnings
+Description Rate Current Hours Current Earnings YTD Hours YTD Earnings
+2.0 times Min Pay Rules ($) 0.00 0.00 -5.00 -385.00
+1.5 times Min Pay Rules ($) 0.00 0.00 4.00 262.68
+TOTAL: 0.00 0.00 -1.00 -122.32
+TOTAL GROSS FED TAXABLE GROSS TOTAL TAXES TOTAL DEDUCTIONS NET PAY
+Current 0.00 0.00 0.00 0.00 0.00`;

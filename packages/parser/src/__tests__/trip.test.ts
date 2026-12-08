@@ -1,0 +1,197 @@
+/**
+ * Trip parser tests — the three worked examples from
+ * ~/workspace/fa-pay-app/spec.md, parsed from OCR-shaped text and priced
+ * with @make-it-rain/pay-engine at the Nov/Dec 2026 Yr-5 rate ($43.78).
+ * All three totals must be exact: $662.84 / $1,004.50 / $620.05.
+ */
+import { describe, expect, it } from 'vitest';
+import { calculateTripPay } from '@make-it-rain/pay-engine';
+import { parseTripText } from '../trip.js';
+import {
+  TRIP_011397_FORMAT1,
+  TRIP_011397_FORMAT2,
+  TRIP_30030_FORMAT1,
+  TRIP_30030_FORMAT1_OCR_NOISE,
+  TRIP_30030_FORMAT2,
+  TRIP_40033_FORMAT1,
+} from './fixtures.js';
+
+const RATE_NOV_2026 = 43.78; // Yr 5 step rate, effective 2026-03-02
+
+describe('Trip 30030 — Nov 2–3, 2026 (spec worked example)', () => {
+  it('parses format 1 to base 10.0, 1 sit, 3 boardings, TAFB 41:17, headline 12.5, no premium', () => {
+    const parsed = parseTripText(TRIP_30030_FORMAT1);
+    expect(parsed.tripNumber).toBe('30030');
+    expect(parsed.tripDate).toBe('2026-11-02');
+    expect(parsed.headlineTfp).toBe(12.5);
+    expect(parsed.baseTfp).toBe(10.0);
+    expect(parsed.sits).toBe(1);
+    expect(parsed.sitTfp).toBe(1.0);
+    expect(parsed.boardings).toBe(3);
+    expect(parsed.boardingTfp).toBe(1.5);
+    expect(parsed.tafbMinutes).toBe(41 * 60 + 17);
+    expect(parsed.premiumMultiplier).toBe(1);
+    expect(parsed.mprTopUpTfp).toBe(0);
+    expect(parsed.aPayTfp).toBe(0);
+    // The app view prints no year, so the one warning is the assumed year.
+    expect(parsed.warnings).toHaveLength(1);
+    expect(parsed.warnings[0]).toMatch(/year is not printed/);
+    // Legs: AS 75, AS 355, AS 423 (DH), AS 408.
+    expect(parsed.legs.map((l) => l.flight)).toEqual(['AS 75', 'AS 355', 'AS 423', 'AS 408']);
+    const dh = parsed.legs.find((l) => l.flight === 'AS 423')!;
+    expect(dh.isDeadhead).toBe(true);
+    expect(dh.pos).toBe('DH');
+    expect(dh.blockMinutes).toBeNull();
+    expect(parsed.legs.find((l) => l.flight === 'AS 75')!.blockMinutes).toBe(225);
+    // No leg carries a name; the derivation shows the sit math.
+    expect(parsed.derivation.join(' ')).toContain('2:28');
+    expect(parsed.derivation.join(' ')).toContain('1:48');
+  });
+
+  it('prices to $662.84 at $43.78', () => {
+    const parsed = parseTripText(TRIP_30030_FORMAT1);
+    const result = calculateTripPay({ ...parsed, rate: RATE_NOV_2026 });
+    expect(result.total).toBe(662.84);
+    const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));
+    expect(byLabel['Base pay']).toBe(437.8);
+    expect(byLabel['Sit pay']).toBe(43.78);
+    expect(byLabel['Boarding pay']).toBe(65.67);
+    expect(byLabel['Per diem']).toBe(115.59);
+  });
+
+  it('parses format 2 to the same figures, with printed per-leg credits', () => {
+    const parsed = parseTripText(TRIP_30030_FORMAT2);
+    expect(parsed.tripNumber).toBe('30030');
+    expect(parsed.baseTfp).toBe(10.0);
+    expect(parsed.sits).toBe(1);
+    expect(parsed.boardings).toBe(3);
+    expect(parsed.tafbMinutes).toBe(41 * 60 + 17);
+    expect(parsed.headlineTfp).toBe(12.5);
+    expect(parsed.mprTopUpTfp).toBe(0);
+    expect(parsed.premiumBaseTfp).toBe(10.0);
+    expect(parsed.legs.map((l) => l.creditedTfp)).toEqual([4.0, 1.0, 1.0, 4.0]);
+    const result = calculateTripPay({ ...parsed, rate: RATE_NOV_2026 });
+    expect(result.total).toBe(662.84);
+  });
+
+  it('tolerates OCR noise inside the headline number (l → 1)', () => {
+    const parsed = parseTripText(TRIP_30030_FORMAT1_OCR_NOISE);
+    expect(parsed.headlineTfp).toBe(12.5);
+    expect(parsed.baseTfp).toBe(10.0);
+  });
+});
+
+describe('Trip 011397 — Nov 23–24, 2026, 2x, declined deadheads (spec)', () => {
+  it('parses format 1 to base 11.1, 0 sits, 2 boardings, TAFB 30:24, 2x flag — and warns the premium base cannot be derived', () => {
+    const parsed = parseTripText(TRIP_011397_FORMAT1);
+    expect(parsed.tripNumber).toBe('011397');
+    expect(parsed.tripDate).toBe('2026-11-23');
+    expect(parsed.headlineTfp).toBe(12.1);
+    expect(parsed.baseTfp).toBe(11.1);
+    expect(parsed.sits).toBe(0);
+    expect(parsed.boardings).toBe(2);
+    expect(parsed.boardingTfp).toBe(1.0);
+    expect(parsed.tafbMinutes).toBe(30 * 60 + 24);
+    expect(parsed.premiumMultiplier).toBe(2);
+    expect(parsed.premiumBaseTfp).toBeUndefined();
+    expect(parsed.mprTopUpTfp).toBe(0);
+    // Both FDHNN legs are deadheads (no boarding pay) but paid as flown.
+    expect(parsed.legs.map((l) => l.flight)).toEqual([
+      'FDHNN',
+      'AS 60',
+      'AS 60',
+      'FDHNN',
+    ]);
+    for (const leg of parsed.legs.filter((l) => l.flight === 'FDHNN')) {
+      expect(leg.isDeadhead).toBe(true);
+      expect(leg.pos).toBe('DH');
+      expect(leg.blockMinutes).toBeNull();
+    }
+    expect(parsed.warnings.join(' ')).toMatch(/premium base cannot be derived/);
+    expect(parsed.warnings.join(' ')).toMatch(/roster page/);
+  });
+
+  it('derives premiumBase 8.9 from format 2 (DPM top-up 2.2)', () => {
+    const parsed = parseTripText(TRIP_011397_FORMAT2);
+    expect(parsed.tripNumber).toBe('011397');
+    expect(parsed.baseTfp).toBe(11.1);
+    expect(parsed.sits).toBe(0);
+    expect(parsed.boardings).toBe(2);
+    expect(parsed.tafbMinutes).toBe(30 * 60 + 24);
+    expect(parsed.headlineTfp).toBe(12.1);
+    expect(parsed.mprTopUpTfp).toBe(2.2);
+    expect(parsed.premiumBaseTfp).toBe(8.9);
+    // Format 2 has no premium flag — multiplier defaults to 1.
+    expect(parsed.premiumMultiplier).toBe(1);
+    // Per-leg printed credits, incl. the declined deadheads paid as flown.
+    expect(parsed.legs.map((l) => l.creditedTfp)).toEqual([1.8, 1.0, 2.1, 4.0]);
+    // The "Crews on trip" names never reach the output.
+    expect(JSON.stringify(parsed)).not.toContain('Jane Doe');
+    expect(JSON.stringify(parsed)).not.toContain('John Smith');
+    expect(parsed.derivation.join(' ')).toMatch(/declined deadhead/);
+    expect(parsed.derivation.join(' ')).toMatch(/not a surface deadhead/);
+    expect(parsed.derivation.join(' ')).toMatch(/paid as flown/);
+  });
+
+  it('prices to $1,004.50 at $43.78 once the 2x flag is applied to the format-2 parse', () => {
+    const parsed = parseTripText(TRIP_011397_FORMAT2);
+    const result = calculateTripPay({ ...parsed, rate: RATE_NOV_2026, premiumMultiplier: 2 });
+    expect(result.premiumBaseTfp).toBe(8.9);
+    expect(result.total).toBe(1004.5);
+    const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));
+    expect(byLabel['Base pay']).toBe(485.96);
+    expect(byLabel['2x premium']).toBe(389.64);
+    expect(byLabel['Per diem']).toBe(85.12);
+    expect(byLabel['Boarding pay']).toBe(43.78);
+  });
+
+  it('does NOT price to $1,100.82 (the sheet-simple 2x on all 11.1 TFP)', () => {
+    const parsed = parseTripText(TRIP_011397_FORMAT2);
+    const result = calculateTripPay({ ...parsed, rate: RATE_NOV_2026, premiumMultiplier: 2 });
+    expect(result.total).not.toBe(1100.82);
+  });
+});
+
+describe('Trip 40033 — Dec 16–17, 2026, DH leg (spec)', () => {
+  it('parses to 3 boardings (QX 2302 DH excluded), TAFB 26:00', () => {
+    const parsed = parseTripText(TRIP_40033_FORMAT1);
+    expect(parsed.tripNumber).toBe('40033');
+    expect(parsed.tripDate).toBe('2026-12-16');
+    expect(parsed.headlineTfp).toBe(12.5);
+    expect(parsed.boardings).toBe(3);
+    expect(parsed.boardingTfp).toBe(1.5);
+    expect(parsed.tafbMinutes).toBe(26 * 60);
+    expect(parsed.legs.map((l) => l.flight)).toEqual(['AS 55', 'AS 55', 'QX 2302', 'AS 216']);
+    const dh = parsed.legs.find((l) => l.flight === 'QX 2302')!;
+    expect(dh.isDeadhead).toBe(true);
+    expect(dh.pos).toBe('DH');
+    // 2:43 ground before the DH leg counts as a sit under the plain §21.T
+    // reading — flagged for the user to confirm against the roster.
+    expect(parsed.sits).toBe(1);
+    expect(parsed.baseTfp).toBe(10.0);
+    expect(parsed.warnings.join(' ')).toMatch(/before the QX 2302 deadhead leg/);
+  });
+
+  it('prices to $620.05 at $43.78', () => {
+    const parsed = parseTripText(TRIP_40033_FORMAT1);
+    const result = calculateTripPay({ ...parsed, rate: RATE_NOV_2026 });
+    expect(result.total).toBe(620.05);
+    const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));
+    expect(byLabel['Base pay']).toBe(437.8);
+    expect(byLabel['Sit pay']).toBe(43.78);
+    expect(byLabel['Boarding pay']).toBe(65.67);
+    expect(byLabel['Per diem']).toBe(72.8);
+  });
+});
+
+describe('parseTripText errors', () => {
+  it('throws a readable error when no trip range is found', () => {
+    expect(() => parseTripText('hello world')).toThrow(/no date\/time range/);
+  });
+
+  it('throws a readable error when the headline CR/TFP is missing', () => {
+    expect(() =>
+      parseTripText('Nov 02 05:45 - Nov 03 23:02 (2d)\nTrip\n30030\n'),
+    ).toThrow(/headline CR\/TFP/);
+  });
+});
