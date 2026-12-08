@@ -417,7 +417,7 @@ async function insertTrip(
          premium_base_tfp = $10, a_pay_tfp = $11, intl_tfp = $12,
          reserve_flown_tfp = $13, block_delay_minutes = $14,
          ground_delay_minutes = $15, stranded_minutes = $16,
-         total_cents = $17, lines = $18, details = COALESCE($19::jsonb, details), updated_at = now()
+         total_cents = $17, lines = $18::jsonb, details = COALESCE($19::jsonb, details), updated_at = now()
        WHERE id = $20
        RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
       [...values, existing.rows[0].id],
@@ -777,7 +777,7 @@ export function createApiRouter(): Router {
            premium_multiplier = $9, premium_base_tfp = $10, a_pay_tfp = $11,
            intl_tfp = $12, reserve_flown_tfp = $13, block_delay_minutes = $14,
            ground_delay_minutes = $15, stranded_minutes = $16,
-           total_cents = $17, lines = $18, updated_at = now()
+           total_cents = $17, lines = $18::jsonb, updated_at = now()
          WHERE id = $1
          RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
         [
