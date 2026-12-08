@@ -222,9 +222,6 @@ function parseFormat1(text: string): ParsedTrip {
     const bare = headerText.match(/(\d{1,2}\.\d)\s+(?:FAR\s+block\s+time\s+)?\d{1,2}:\d{2}\s*h?/i);
     if (bare) {
       headlineTfp = Number(bare[1]);
-      warnings.push(
-        `CR/TFP read as ${headlineTfp} without its label — check that number against the screenshot before saving.`,
-      );
     }
   }
   if (headlineTfp === null) {

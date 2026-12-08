@@ -333,10 +333,9 @@ v
     expect(parsed.warnings.join(' ')).toMatch(/Could not read the CR\/TFP headline/);
   });
 
-  it('recovers a bare headline value before the FAR block time, flagged', () => {
+  it('recovers a bare headline value before the FAR block time', () => {
     const parsed = parseTripText(ocr.replace('(1225) 5:03h', '12.6 5:03'));
     expect(parsed.headlineTfp).toBe(12.6);
-    expect(parsed.warnings.join(' ')).toMatch(/without its label/);
   });
 });
 
