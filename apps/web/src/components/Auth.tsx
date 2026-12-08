@@ -37,8 +37,8 @@ export default function Auth({ onSignedIn }: { onSignedIn: (username: string) =>
           Make It <span className="rain">Rain</span>
         </h1>
         <p className="lede">
-          Alaska Airlines flight attendant pay, from your trip screenshots to
-          your paycheck — with the contract math behind every number.
+          Alaska Airlines flight attendant pay, from trip screenshot to
+          paycheck — with the contract math behind every number.
         </p>
         <form onSubmit={submit}>
           <div className="field">
@@ -49,7 +49,7 @@ export default function Auth({ onSignedIn }: { onSignedIn: (username: string) =>
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="Choose a username"
+              placeholder={mode === 'signin' ? 'Your username' : 'Choose a username'}
               minLength={3}
               required
             />
@@ -63,7 +63,7 @@ export default function Auth({ onSignedIn }: { onSignedIn: (username: string) =>
               autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 8 characters"
+              placeholder={mode === 'signin' ? 'Your password' : 'At least 8 characters'}
               minLength={8}
               required
             />
@@ -97,7 +97,7 @@ export default function Auth({ onSignedIn }: { onSignedIn: (username: string) =>
       </div>
       <p className="center small muted">
         Your screenshots are read on your device and never uploaded. Only the
-        pay figures are saved — never names.
+        pay figures are saved.
       </p>
     </div>
   );
