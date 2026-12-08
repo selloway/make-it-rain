@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getStepRate } from '../payScale.js';
+import { getStepRate, stepForDate } from '../payScale.js';
 
 describe('§21.A.1 pay scale', () => {
   it('matches the spreadsheet’s four rates exactly', () => {
@@ -27,5 +27,15 @@ describe('§21.A.1 pay scale', () => {
     expect(() => getStepRate(0, '2026-01-01')).toThrow();
     expect(() => getStepRate(15, '2026-01-01')).toThrow();
     expect(() => getStepRate(5, '2025-03-01')).toThrow();
+  });
+});
+
+describe('stepForDate', () => {
+  it('advances on the mid-month anniversary date', () => {
+    expect(stepForDate(5, '06-15', '2026-12-08', '2026-11-01')).toBe(5);
+    expect(stepForDate(5, '06-15', '2026-12-08', '2027-06-14')).toBe(5);
+    expect(stepForDate(5, '06-15', '2026-12-08', '2027-06-15')).toBe(6);
+    expect(stepForDate(5, '06-15', '2026-12-08', '2026-06-14')).toBe(4);
+    expect(stepForDate(5, null, '2026-12-08', '2027-06-15')).toBe(5);
   });
 });

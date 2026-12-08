@@ -19,6 +19,7 @@ type Tab = 'dashboard' | 'current' | 'compare' | 'history' | 'paystub';
 
 const DEFAULT_PROFILE: Profile = {
   seniorityStep: null,
+  anniversaryDate: null,
   customRate: null,
   netPctMode: 'preset',
   netPct: 60,

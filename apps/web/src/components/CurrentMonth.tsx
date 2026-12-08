@@ -6,7 +6,7 @@
  * Clean, minimal, calculator first.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { calculateTripPay, getStepRate } from '@make-it-rain/pay-engine';
+import { calculateTripPay, getStepRate, stepForDate } from '@make-it-rain/pay-engine';
 import { parseTripTexts } from '@make-it-rain/parser';
 import type { ParsedTrip } from '@make-it-rain/parser';
 import { readFile } from '../ocr';
@@ -191,7 +191,11 @@ export default function CurrentMonth(props: CurrentMonthProps) {
     if (profile.customRate) return profile.customRate;
     if (profile.seniorityStep) {
       try {
-        return getStepRate(profile.seniorityStep, `${bidMonth}-01`);
+        const today = new Date().toISOString().slice(0, 10);
+        return getStepRate(
+          stepForDate(profile.seniorityStep, profile.anniversaryDate, today, `${bidMonth}-01`),
+          `${bidMonth}-01`,
+        );
       } catch {
         return null;
       }
@@ -387,7 +391,15 @@ export default function CurrentMonth(props: CurrentMonthProps) {
     const nextProfile = { ...profile, ...next };
     onProfileChange(nextProfile);
     await api.saveProfile(nextProfile);
-    const r = next.customRate ?? (next.seniorityStep ? getStepRate(next.seniorityStep, `${bidMonth}-01`) : 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const r =
+      next.customRate ??
+      (next.seniorityStep
+        ? getStepRate(
+            stepForDate(next.seniorityStep, next.anniversaryDate, today, `${bidMonth}-01`),
+            `${bidMonth}-01`,
+          )
+        : 0);
     if (r > 0 && month) {
       await api.ensureMonth(bidMonth, r, month.netPct);
       await onRefresh();
@@ -499,6 +511,32 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             <div className="hint">
               {rate > 0 ? `Using $${rate.toFixed(2)} per TFP.` : 'Pick a step or a custom rate to price trips.'}
             </div>
+            {profile.seniorityStep ? (
+              <>
+                <label htmlFor="anniv-date" style={{ marginTop: 10 }}>
+                  Step anniversary (DOR)
+                </label>
+                <input
+                  id="anniv-date"
+                  className="input"
+                  type="date"
+                  value={profile.anniversaryDate ? `2024-${profile.anniversaryDate}` : ''}
+                  onChange={(e) => {
+                    const nextProfile = {
+                      ...profile,
+                      anniversaryDate: e.target.value ? e.target.value.slice(5) : null,
+                    };
+                    onProfileChange(nextProfile);
+                    void api.saveProfile(nextProfile);
+                  }}
+                />
+                <div className="hint">
+                  {profile.anniversaryDate
+                    ? `Step ${profile.seniorityStep} now — Step ${Math.min(14, profile.seniorityStep + 1)} from ${profile.anniversaryDate} each year, automatically. The contract scale bump each March is separate and already included.`
+                    : 'Set your DOR date and your step advances automatically each year. The contract scale bump each March is separate and already included.'}
+                </div>
+              </>
+            ) : null}
           </div>
           <div className="field">
             <label htmlFor="net-pct">Take-home %</label>

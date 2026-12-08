@@ -8,7 +8,7 @@
  * month.
  */
 import { useMemo, useRef, useState } from 'react';
-import { calculateTripPay, getStepRate } from '@make-it-rain/pay-engine';
+import { calculateTripPay, getStepRate, stepForDate } from '@make-it-rain/pay-engine';
 import { mergeParsedTrips, parseTripText, type ParsedTrip } from '@make-it-rain/parser';
 import { readFile } from '../ocr';
 import { api, fmtCents, type MonthState, type Profile } from '../api';
@@ -49,7 +49,17 @@ export default function Compare({
 
   const rateFor = (tripDate: string) =>
     profile.customRate ??
-    (profile.seniorityStep ? getStepRate(profile.seniorityStep, tripDate) : 0);
+    (profile.seniorityStep
+      ? getStepRate(
+          stepForDate(
+            profile.seniorityStep,
+            profile.anniversaryDate,
+            new Date().toISOString().slice(0, 10),
+            tripDate,
+          ),
+          tripDate,
+        )
+      : 0);
 
   function toCandidate(trip: ParsedTrip): Candidate {
     const rate = rateFor(trip.tripDate);

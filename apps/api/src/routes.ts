@@ -175,6 +175,7 @@ interface MonthSummary {
 
 interface ProfileShape {
   seniorityStep: number | null;
+  anniversaryDate: number | null;
   customRate: number | null;
   netPctMode: 'preset' | 'custom';
   netPct: number;
@@ -222,10 +223,14 @@ function toCreditRecord(row: QueryResultRow): CreditRecord {
 
 function toProfileShape(row: QueryResultRow | null): ProfileShape {
   if (!row) {
-    return { seniorityStep: null, customRate: null, netPctMode: 'preset', netPct: 60 };
+    return { seniorityStep: null, anniversaryDate: null, customRate: null, netPctMode: 'preset', netPct: 60 };
   }
   return {
     seniorityStep: row.seniority_step === null ? null : Number(row.seniority_step),
+    anniversaryDate:
+      row.anniversary_date === null || row.anniversary_date === undefined
+        ? null
+        : String(row.anniversary_date),
     customRate: row.custom_rate === null ? null : Number(row.custom_rate),
     netPctMode: row.net_pct_mode as 'preset' | 'custom',
     netPct: Number(row.net_pct),
@@ -551,7 +556,7 @@ export function createApiRouter(): Router {
     wrap(async (req, res) => {
       const userId = req.user!.id;
       const profileRows = await pool.query(
-        'SELECT seniority_step, custom_rate, net_pct_mode, net_pct FROM profiles WHERE user_id = $1',
+        'SELECT seniority_step, anniversary_date, custom_rate, net_pct_mode, net_pct FROM profiles WHERE user_id = $1',
         [userId],
       );
       const monthRows = await pool.query(
@@ -595,6 +600,14 @@ export function createApiRouter(): Router {
       if (seniorityStep !== null && seniorityStep > 14) {
         throw badRequest('"seniorityStep" must be between 1 and 14.');
       }
+      const anniversaryRaw = pick(req.body, 'anniversaryDate', 'anniversary_date');
+      const anniversaryDate =
+        anniversaryRaw === undefined || anniversaryRaw === null || anniversaryRaw === ''
+          ? null
+          : String(anniversaryRaw);
+      if (anniversaryDate !== null && !/^\d{2}-\d{2}$/.test(anniversaryDate)) {
+        throw badRequest('"anniversaryDate" must be MM-DD.');
+      }
       const customRateRaw = pick(req.body, 'customRate', 'custom_rate');
       const customRate =
         customRateRaw === undefined || customRateRaw === null
@@ -613,16 +626,17 @@ export function createApiRouter(): Router {
       const netPct = netPctRaw === undefined || netPctRaw === null ? 60 : asNumber(netPctRaw, 'netPct');
       if (netPct < 0 || netPct > 100) throw badRequest('"netPct" must be between 0 and 100.');
       const { rows } = await pool.query(
-        `INSERT INTO profiles (user_id, seniority_step, custom_rate, net_pct_mode, net_pct, updated_at)
-         VALUES ($1,$2,$3,$4,$5, now())
+        `INSERT INTO profiles (user_id, seniority_step, anniversary_date, custom_rate, net_pct_mode, net_pct, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6, now())
          ON CONFLICT (user_id) DO UPDATE
            SET seniority_step = EXCLUDED.seniority_step,
+               anniversary_date = EXCLUDED.anniversary_date,
                custom_rate = EXCLUDED.custom_rate,
                net_pct_mode = EXCLUDED.net_pct_mode,
                net_pct = EXCLUDED.net_pct,
                updated_at = now()
-         RETURNING seniority_step, custom_rate, net_pct_mode, net_pct`,
-        [req.user!.id, seniorityStep, customRate, netPctMode, netPct],
+         RETURNING seniority_step, anniversary_date, custom_rate, net_pct_mode, net_pct`,
+        [req.user!.id, seniorityStep, anniversaryDate, customRate, netPctMode, netPct],
       );
       res.json(toProfileShape(rows[0]));
     }),
@@ -940,7 +954,7 @@ export function createApiRouter(): Router {
         const netPctModeRaw = pick(profileRaw, 'netPctMode', 'net_pct_mode');
         const netPctRaw = pick(profileRaw, 'netPct', 'net_pct');
         const existing = await pool.query(
-          'SELECT seniority_step, custom_rate, net_pct_mode, net_pct FROM profiles WHERE user_id = $1',
+          'SELECT seniority_step, anniversary_date, custom_rate, net_pct_mode, net_pct FROM profiles WHERE user_id = $1',
           [userId],
         );
         const current = toProfileShape(existing.rows[0] ?? null);

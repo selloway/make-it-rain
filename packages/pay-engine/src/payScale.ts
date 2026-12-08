@@ -52,3 +52,25 @@ export function getStepRate(seniorityYear: number, date: string): number {
   }
   return PAY_SCALE[effective][seniorityYear];
 }
+
+/**
+ * Step in effect for a date, given the current step and the month of
+ * the occupational-seniority (DOR) anniversary (§21.B: advance on the
+ * anniversary). The selected step is anchored at the most recent
+ * anniversary on or before today; each anniversary after that adds a
+ * step, each one before subtracts. Capped at 1–14.
+ */
+export function stepForDate(
+  currentStep: number,
+  anniversaryDate: string | null,
+  today: string,
+  date: string,
+): number {
+  if (!anniversaryDate || !/^\d{2}-\d{2}$/.test(anniversaryDate)) return currentStep;
+  const ty = Number(today.slice(0, 4));
+  const dy = Number(date.slice(0, 4));
+  // Anchor year: most recent anniversary on or before today.
+  const anchorYear = today.slice(5) >= anniversaryDate ? ty : ty - 1;
+  const years = dy - anchorYear - (date.slice(5) < anniversaryDate ? 1 : 0);
+  return Math.min(14, Math.max(1, currentStep + years));
+}
