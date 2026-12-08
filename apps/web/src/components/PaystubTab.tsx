@@ -21,28 +21,6 @@ import {
   type PaystubRecord,
 } from '../api';
 
-/** The October sample stub (Sera's), from the format brief — 14 Current lines. */
-const OCTOBER_SAMPLE: { lines: PaystubLine[]; totalGrossCents: number; totalNetCents: number } = {
-  lines: [
-    { description: 'FA - 1.0 Trip Pay ($)', rate: 43.78, hours: 6.0, amountCents: 26268 },
-    { description: 'FA - 1.5 Trip Pay ($)', rate: 65.67, hours: 2.1, amountCents: 13791 },
-    { description: 'FA - 2.0 Trip Pay ($)', rate: 87.56, hours: 42.0, amountCents: 367752 },
-    { description: 'FA - First FA Pay ($)', rate: 4.0, hours: 17.6, amountCents: 7040 },
-    { description: 'FA - RON PerDiem (non-taxable)', rate: 2.8, hours: 95.77, amountCents: 26816 },
-    { description: 'FA - DAY Per Diem (taxable)', rate: null, hours: 0, amountCents: 0 },
-    { description: 'FA - Boarding Pay ($)', rate: 43.78, hours: 2.0, amountCents: 8756 },
-    { description: 'Sit Pay ($)', rate: 43.78, hours: 1.0, amountCents: 4378 },
-    { description: 'FA - Block Delay ($)', rate: 43.78, hours: 0.3, amountCents: 1313 },
-    { description: 'FA - Delay Pay ($)', rate: 43.78, hours: 0.8, amountCents: 3502 },
-    { description: 'Duty Period Minimum ($)', rate: 43.78, hours: 3.9, amountCents: 17074 },
-    { description: 'Off - State Sick (Flight) ($)', rate: 43.78, hours: 15.2, amountCents: 66546 },
-    { description: 'Off - Vacation (Flight) ($)', rate: 43.78, hours: 28.0, amountCents: 122584 },
-    { description: 'Airport Parking', rate: null, hours: null, amountCents: 7500 },
-  ],
-  totalGrossCents: 673320,
-  totalNetCents: 384168,
-};
-
 function toParserLine(l: PaystubLine): ParserPaystubLine {
   return { description: l.description, rate: l.rate, hours: l.hours, amountCents: l.amountCents };
 }
@@ -134,17 +112,6 @@ export default function PaystubTab({ months }: { months: MonthState[] }) {
     }
   }
 
-  function loadSample() {
-    setLines(OCTOBER_SAMPLE.lines.map((l) => ({ ...l })));
-    setTotalGrossCents(OCTOBER_SAMPLE.totalGrossCents);
-    setTotalNetCents(OCTOBER_SAMPLE.totalNetCents);
-    setStubRate(43.78);
-    setPayMonth('2026-10');
-    setTripMonth('2026-09');
-    setOcrError(null);
-    setSaveNote(null);
-  }
-
   function setLine(i: number, patch: Partial<PaystubLine>) {
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   }
@@ -208,9 +175,6 @@ export default function PaystubTab({ months }: { months: MonthState[] }) {
         <div className="mt-16" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn btn-primary" disabled={!file || !!ocrStatus} onClick={() => void readStub()}>
             Read paystub
-          </button>
-          <button className="btn btn-ghost" onClick={loadSample}>
-            Load October sample
           </button>
         </div>
 
