@@ -404,6 +404,16 @@ function parseFormat1(text: string): ParsedTrip {
   // counts ETD minus the inbound leg's ETD. Only excess ≥ :11 counts.
   // This is an estimate — actual in/out times decide (Trip 30030:
   // badge +0:25, Rainmaker paid 24 minutes).
+  // Badges the full-page read missed are recovered by a cropped badge
+  // pass and appended to the text; assign them to legs in order.
+  const timedLegs = dutyGroups.flat();
+  if (timedLegs.every((l) => l.etdMinutes === null)) {
+    const badges = [...text.matchAll(/ETD[:\s]*\+?(\d{1,2}):(\d{2})/gi)];
+    badges.forEach((m, i) => {
+      if (timedLegs[i]) timedLegs[i].etdMinutes = Number(m[1]) * 60 + Number(m[2]);
+    });
+  }
+
   let groundDelayMinutes = 0;
   const delayNotes: string[] = [];
   for (const group of dutyGroups) {

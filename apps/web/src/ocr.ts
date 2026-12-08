@@ -26,13 +26,96 @@ async function readImageBlob(blob: Blob, onProgress?: OcrProgress, upscaleImage 
   try {
     onProgress?.('Reading text…', 0);
     const { data } = await worker.recognize(upscaleImage ? await upscale(blob) : blob);
-    return data.text ?? '';
+    let text = data.text ?? '';
+    // ETD badges are white text on a bright green pill — full-page OCR
+    // skips them. Find the green pills, crop and read each one, and
+    // append the values for the parser to assign to legs in order.
+    if (!/ETD/i.test(text)) {
+      const badges = await readBadges(blob, worker);
+      if (badges.length > 0) text += '\n' + badges.join('\n');
+    }
+    return text;
   } catch {
     throw new Error(
       'Could not read that image file. If it came from Photos as HEIC, screenshot it or export it as JPG/PNG and try again.',
     );
   } finally {
     await worker.terminate();
+  }
+}
+
+/**
+ * Find green ETD pills in the image, crop each one, and read it.
+ * Returns lines like "ETD: +6:22" in top-to-bottom order.
+ */
+async function readBadges(
+  blob: Blob,
+  worker: Awaited<ReturnType<typeof createWorker>>,
+): Promise<string[]> {
+  try {
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return [];
+    ctx.drawImage(bitmap, 0, 0);
+    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const isGreen = (x: number, y: number) => {
+      const i = (y * width + x) * 4;
+      return data[i + 1] > 120 && data[i + 1] > data[i] + 30 && data[i + 1] > data[i + 2] + 30;
+    };
+    // Cluster green rows into bands (one pill per band).
+    const bands: { minX: number; maxX: number; minY: number; maxY: number }[] = [];
+    let current: (typeof bands)[number] | null = null;
+    for (let y = 0; y < height; y++) {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      for (let x = 0; x < width; x++) {
+        if (isGreen(x, y)) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+        }
+      }
+      if (maxX - minX > 40) {
+        if (current && y - current.maxY <= 10) {
+          current.maxY = y;
+          current.minX = Math.min(current.minX, minX);
+          current.maxX = Math.max(current.maxX, maxX);
+        } else {
+          if (current) bands.push(current);
+          current = { minX, maxX, minY: y, maxY: y };
+        }
+      }
+    }
+    if (current) bands.push(current);
+
+    const lines: string[] = [];
+    for (const band of bands.slice(0, 8)) {
+      const pad = 14;
+      const sx = Math.max(0, band.minX - pad);
+      const sy = Math.max(0, band.minY - pad);
+      const sw = Math.min(width - sx, band.maxX - band.minX + pad * 2);
+      const sh = Math.min(height - sy, band.maxY - band.minY + pad * 2);
+      const crop = document.createElement('canvas');
+      crop.width = sw * 4;
+      crop.height = sh * 4;
+      const cctx = crop.getContext('2d');
+      if (!cctx) continue;
+      cctx.imageSmoothingEnabled = true;
+      cctx.imageSmoothingQuality = 'high';
+      cctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, crop.width, crop.height);
+      const cropBlob = await new Promise<Blob | null>((resolve) =>
+        crop.toBlob(resolve, 'image/png'),
+      );
+      if (!cropBlob) continue;
+      const { data: badgeData } = await worker.recognize(cropBlob);
+      const m = (badgeData.text ?? '').match(/\+?\s*(\d{1,2}):(\d{2})/);
+      if (m) lines.push(`ETD: +${m[1]}:${m[2]}`);
+    }
+    return lines;
+  } catch {
+    return [];
   }
 }
 

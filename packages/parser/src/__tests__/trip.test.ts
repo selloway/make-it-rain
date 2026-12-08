@@ -349,3 +349,24 @@ describe('Trip Compare fields', () => {
     expect(p.dutyMinutes).toBe(574);
   });
 });
+
+describe('ETD badge recovery', () => {
+  it('assigns appended badge lines to legs in order', () => {
+    const text = `Nov 13 22:50 - Nov 14 20:37 (2d)
+Trip Pos Stn Layovers
+48054 FC SEA LAS
+CR/TFP 11.0 FAR block time 4:40h
+Nov 14 02:27 - Nov 14 04:40
+AS 704 Pos AC Block
+SEA - LAS FC 9CN 2:13h
+Nov 14 04:55 - Nov 14 17:01
+LAS - The Signature at MGM Grand
+12:06h
+Nov 14 17:41 - Nov 14 20:22
+AS 743 Pos AC Block
+LAS - SEA FC 39M 2:41h
+ETD: +6:22`;
+    const p = parseTripText(text);
+    expect(p.groundDelayMinutes).toBe(382);
+  });
+});
