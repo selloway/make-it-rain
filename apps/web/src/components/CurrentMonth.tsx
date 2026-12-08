@@ -428,10 +428,10 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           </span>
         </div>
       ) : null}
-      {/* Month-to-date pay summary — front and center */}
-      <div className="card hero">
+      {/* Pay month + settings — MTD totals live on the Dashboard */}
+      <div className="card">
         <div className="hero-top">
-          <p className="hero-eyebrow">Month to date</p>
+          <p className="hero-eyebrow">Pay month</p>
           <input
             className="input hero-month"
             type="month"
@@ -440,14 +440,6 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             onChange={(e) => e.target.value && onBidMonthChange(e.target.value)}
           />
         </div>
-        <div className="hero-gross money">{fmtCents(monthTotals.grossCents)}</div>
-        <p className="hero-sub">
-          Take-home <strong>{fmtCents(monthTotals.netCents)}</strong> · {monthTotals.tfp} TFP ·{' '}
-          {month ? month.trips.length : 0} {month && month.trips.length === 1 ? 'trip' : 'trips'}
-        </p>
-        {(!month || month.trips.length === 0) && (
-          <p className="hero-empty">No trips saved yet — upload your first screenshot below.</p>
-        )}
         <div className="hero-settings">
         <div className="field-row">
           <div className="field">
