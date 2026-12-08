@@ -93,7 +93,21 @@ const RULES: Rule[] = [
     id: 'delay',
     title: 'Delay pay',
     section: '§21.J',
-    body: () => 'Block delay pays 1.11 TFP per block hour; ground delay 0.5 TFP per hour. Only when a delay is at least 11 minutes.',
+    body: (t) => {
+      const parts: string[] = [];
+      if ((t.groundDelayMinutes ?? 0) > 0) {
+        parts.push(
+          `This trip has ${t.groundDelayMinutes} mins of ground delay, estimated from the ETD badge — payroll measures actual ground-time excess, so verify the minutes in Rainmaker.`,
+        );
+      }
+      if ((t.blockDelayMinutes ?? 0) > 0) {
+        parts.push(`This trip has ${t.blockDelayMinutes} mins of block delay.`);
+      }
+      parts.push(
+        'Ground delay pays 0.5 TFP per hour; block delay 1.11 TFP per block hour. Only when a delay is at least 11 minutes, rounded up to the nearest 0.1 TFP, at your base rate with no premium.',
+      );
+      return parts.join(' ');
+    },
     amount: (r) => r.lines.find((l) => l.label === 'Delay pay')?.amount ?? null,
     fires: (t) => (t.blockDelayMinutes ?? 0) > 0 || (t.groundDelayMinutes ?? 0) > 0,
   },
