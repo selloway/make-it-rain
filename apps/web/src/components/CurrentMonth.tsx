@@ -776,18 +776,17 @@ export default function CurrentMonth(props: CurrentMonthProps) {
               ))}
             </div>
             {form.premiumMultiplier > 1 ? (
-              <div className="hint" style={{ marginTop: 8 }}>
-                Premium base (TFP){' '}
+              <div className="field" style={{ marginTop: 12, maxWidth: 260 }}>
+                <label>TFP the premium applies to</label>
                 <input
                   className="input"
-                  style={{ width: 90, display: 'inline-block', padding: '6px 8px' }}
                   type="number"
                   step="0.1"
                   placeholder="auto"
                   value={form.premiumBaseTfp}
                   onChange={(e) => set('premiumBaseTfp', e.target.value)}
-                />{' '}
-                — leave blank to use base minus guarantee pay.
+                />
+                <div className="hint">Leave blank and it's figured for you. Add Trip Details for the exact number.</div>
               </div>
             ) : null}
           </div>
