@@ -1222,3 +1222,9 @@ details.ref h4 {
 }
 
 .page-desc { color: var(--muted); font-size: var(--fs-small); text-align: center; max-width: 520px; margin: 0 auto 16px; line-height: 1.5; }
+
+/* Gold accents */
+.tab.active { box-shadow: inset 0 -3px 0 var(--gold), 0 1px 3px rgba(31,46,74,.12); }
+.section-label::after { content: ""; display: block; width: 28px; height: 3px; border-radius: 2px; background: var(--gold); margin: 6px auto 0; }
+.dropzone { border-color: var(--gold); }
+a { text-decoration-color: var(--gold); }
