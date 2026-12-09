@@ -149,7 +149,7 @@ export default function Compare({
 
   return (
     <div>
-      <p className="section-label" style={{ textAlign: 'center' }}>
+      <p className="section-label section-label-center">
         Trip Scout
       </p>
       <p className="page-desc">

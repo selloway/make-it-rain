@@ -1259,3 +1259,6 @@ a { text-decoration-color: var(--gold); }
 .section-label::after { margin: 6px 0 0; }
 .hero-month { width: 138px; }
 .hero-month { width: auto; padding: 4px 10px; }
+
+.section-label-center { text-align: center; }
+.section-label-center::after { margin: 6px auto 0; }
