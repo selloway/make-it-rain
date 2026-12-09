@@ -1248,3 +1248,11 @@ a { text-decoration-color: var(--gold); }
   cursor: pointer;
   color-scheme: dark;
 }
+.hero-month {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-bottom: 2px solid var(--gold);
+  box-shadow: 0 1px 4px rgba(31,46,74,.12);
+  color-scheme: light;
+}
