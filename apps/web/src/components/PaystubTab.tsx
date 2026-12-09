@@ -166,7 +166,7 @@ export default function PaystubTab({
       <div className="card">
         <p className="section-label">Paycheck Analyzer</p>
         <p className="small muted" style={{ marginTop: 0 }}>
-          Upload a paycheck and line it up against the trips you saved for the month it pays for.
+          Upload a paycheck to check it against the trips it pays for.
         </p>
         <div
           className="dropzone"
