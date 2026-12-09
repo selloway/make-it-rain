@@ -194,7 +194,7 @@ function parseFormat1(text: string): ParsedTrip {
   }
   const tafbMinutes = endAbs - startAbs;
   derivation.push(
-    `Report to release (TAFB) = ${header[1]} ${startDay} ${startHhmm} → ${header[4]} ${endDay} ${endHhmm} = ${fmtMinutes(tafbMinutes)}.`,
+    `TAFB = ${header[1]} ${startDay} ${startHhmm} → ${header[4]} ${endDay} ${endHhmm} = ${fmtMinutes(tafbMinutes)}.`,
   );
 
   // Header block: from the header range to the first leg range.
