@@ -96,9 +96,10 @@ a {
 }
 
 .app-title {
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
   margin: 0;
 }
 
@@ -136,14 +137,14 @@ a {
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
 .logo-mark {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
   flex: none;
   box-shadow: 0 1px 3px rgba(14, 23, 66, 0.25);
 }
@@ -1211,4 +1212,10 @@ details.ref h4 {
   font-size: 14px;
   font-weight: 600;
   opacity: 0.75;
+}
+
+.title-r { height: 0.72em; width: auto; vertical-align: baseline; margin-right: 0.01em; }
+@media (max-width: 560px) {
+  .account { font-size: 12px; }
+  .app-sub { font-size: 12px; white-space: nowrap; }
 }

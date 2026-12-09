@@ -116,7 +116,13 @@ export default function App() {
           <img src="/logo.webp?v=3" alt="Make It Rain logo" className="logo-mark" />
           <div>
             <h1 className="app-title">
-              Make It <span className="rain">Rain</span>
+              Make It{' '}
+              <span className="rain" aria-label="Rain">
+                <svg className="title-r" viewBox="0 0 100 100" aria-hidden="true">
+                  <path d="M14 100 V0 h44 a30 30 0 0 1 0 60 H14 Z M32 44 h26 a14 14 0 0 0 0-28 H32 Z M52 56 L92 100 H68 L36 60 Z" fill="currentColor" />
+                </svg>
+                ain
+              </span>
             </h1>
             <p className="app-sub">Alaska FA pay, screenshot to paycheck.</p>
           </div>
