@@ -1268,3 +1268,29 @@ a { text-decoration-color: var(--gold); }
 .field-row .field { flex: 1; min-width: 0; }
 .hero-top { justify-content: space-between; }
 .hero-month { margin-left: auto; }
+
+/* Hero redesign */
+.hero {
+  background: var(--navy);
+  color: var(--paper);
+  border: none;
+  border-radius: 22px;
+  padding: 22px 22px 20px;
+  box-shadow: 0 6px 20px rgba(31,46,74,.28);
+}
+.hero-top { justify-content: space-between; margin-bottom: 14px; }
+.hero-eyebrow { color: var(--gold); }
+.hero-month {
+  margin-left: 0;
+  background: rgba(244,241,234,.1);
+  color: var(--paper);
+  border: 1px solid rgba(244,241,234,.35);
+  border-bottom: 2px solid var(--gold);
+  box-shadow: none;
+  color-scheme: dark;
+  padding: 4px 10px;
+}
+.hero-gross { font-family: Poppins, system-ui, sans-serif; font-weight: 600; }
+.hero-takehome { color: var(--paper); }
+.hero-takehome-pct { color: rgba(244,241,234,.65); }
+.hero-sub, .hero-empty { color: rgba(244,241,234,.7); }
