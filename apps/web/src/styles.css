@@ -8,26 +8,26 @@
 
 :root {
   /* Palette — warm paper, ink text, logo navy + sky blue, gold sparingly. */
-  --paper: #f7f5f2;
+  --paper: #f4f1ea;
   --card: #ffffff;
-  --ink: #1b1815;
+  --ink: #1f2e4a;
   --ink-soft: #4c4741;
   --muted: #8a8378;
   --faint: #b9b2a6;
   --border: #e9e4dc;
   --border-soft: #f0ece6;
-  --navy: #0e1742;
-  --navy-dark: #0a102e;
-  --navy-soft: #1b2547;
+  --navy: #1f2e4a;
+  --navy-dark: #16223a;
+  --navy-soft: #2b3d5f;
   --sky: #92ccfb;
   --sky-text: #1e6aa8;
   --sky-soft: #e8f3fd;
   --sky-softer: #f2f8fe;
-  --gold: #c9a227;
-  --gold-dark: #a8861f;
+  --gold: #e5a93b;
+  --gold-dark: #c98a24;
   --gold-soft: #f8f1dc;
-  --accent: #0e1742;
-  --accent-dark: #0a102e;
+  --accent: #1f2e4a;
+  --accent-dark: #16223a;
   --accent-soft: #e8f3fd;
   --accent-softer: #f2f8fe;
   --danger: #b3261e;
