@@ -25,7 +25,12 @@ async function readImageBlob(blob: Blob, onProgress?: OcrProgress, upscaleImage 
   });
   try {
     onProgress?.('Reading text…', 0);
-    const { data } = await worker.recognize(upscaleImage ? await upscale(blob) : blob);
+    const { data } = await Promise.race([
+      worker.recognize(upscaleImage ? await upscale(blob) : blob),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('timeout')), 60000),
+      ),
+    ]);
     let text = data.text ?? '';
     // ETD badges are white text on a bright green pill — full-page OCR
     // skips them. Find the green pills, crop and read each one, and
@@ -35,7 +40,10 @@ async function readImageBlob(blob: Blob, onProgress?: OcrProgress, upscaleImage 
       if (badges.length > 0) text += '\n' + badges.join('\n');
     }
     return text;
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message === 'timeout') {
+      throw new Error("That one took too long to read — skipped. If it's a trip screenshot, try again.");
+    }
     throw new Error(
       'Could not read that image file. If it came from Photos as HEIC, screenshot it or export it as JPG/PNG and try again.',
     );
@@ -126,6 +134,20 @@ async function readBadges(
 async function upscale(blob: Blob): Promise<Blob> {
   try {
     const bitmap = await createImageBitmap(blob);
+    const maxDim = Math.max(bitmap.width, bitmap.height);
+    if (maxDim > 2400) {
+      // Big camera photos crawl through OCR; shrink to screenshot size.
+      const scale = 2400 / maxDim;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return blob;
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return await new Promise<Blob>((resolve) =>
+        canvas.toBlob((b) => resolve(b ?? blob), 'image/png'),
+      );
+    }
     if (bitmap.width >= 2000) return blob;
     const scale = 2;
     const canvas = document.createElement('canvas');
