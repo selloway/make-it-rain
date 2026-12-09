@@ -204,7 +204,7 @@ export default function Compare({
             <label className="field">
               <span style={{ fontWeight: 700, color: 'var(--ink)' }}>Rank by</span>
               <select
-                className="input month-compact"
+                className="input rank-select"
                 style={{ width: '100%', fontWeight: 600 }}
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortKey)}

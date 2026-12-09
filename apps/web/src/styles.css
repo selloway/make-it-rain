@@ -1365,3 +1365,4 @@ a { text-decoration-color: var(--gold); }
 .field { min-width: 0; }
 .input { max-width: 100%; box-sizing: border-box; }
 input[type="date"].input { min-width: 0; -webkit-appearance: none; appearance: none; }
+select.input.rank-select { background: #fff; border: 1px solid var(--border); border-bottom: 2px solid var(--gold); border-radius: 14px; box-shadow: 0 1px 4px rgba(31,46,74,.12); font-weight: 600; padding: 10px 12px; }
