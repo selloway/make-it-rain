@@ -354,9 +354,6 @@ function parseFormat1(text: string): ParsedTrip {
   });
   const tripDays = Math.floor(endAbs / 1440) - Math.floor(startAbs / 1440) + 1;
 
-  warnings.push(
-    "Trip Details doesn't show premium. If this trip pays 1.5x or more, add the Crew Access screenshot too — that's where the premium flag is.",
-  );
   const boardings = legs.filter((l) => !l.isDeadhead).length;
   const boardingTfp = roundTfp(boardings * 0.5);
   const sitTfp = roundTfp(sits * 1.0);
@@ -735,6 +732,9 @@ function parseFormat2(text: string): ParsedTrip {
   const premiumBaseTfp = roundTfp(baseTfp - mprTopUpTfp);
 
   const boardings = legs.filter((l) => !l.isDeadhead).length;
+  warnings.push(
+    "Trip Details doesn't show premium. If this trip pays 1.5x or more, add the Crew Access screenshot too — that's where the premium flag is.",
+  );
   const sits = sitTfp; // 1.0 TFP per sit (§21.T) — roster prints sit TFP directly.
   derivation.push(`Roster Trip Summary: subtotal ${subtotalTfp}, sit ${sitTfp}, boarding ${boardingTfp}, total ${headlineTfp}.`);
   derivation.push(
