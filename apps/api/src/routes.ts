@@ -592,7 +592,7 @@ export function createApiRouter(): Router {
         `SELECT (SELECT count(*) FROM users)::int AS users,
                 (SELECT count(*) FROM trips)::int AS trips,
                 (SELECT count(*) FROM months)::int AS months,
-                (SELECT count(DISTINCT user_id) FROM trips)::int AS active_users`,
+                (SELECT count(DISTINCT m.user_id) FROM trips t JOIN months m ON m.id = t.month_id)::int AS active_users`,
       );
       res.json(rows[0]);
     }),
