@@ -1327,3 +1327,16 @@ a { text-decoration-color: var(--gold); }
 .hero-takehome { color: var(--ink); }
 .hero-takehome-pct { color: var(--muted); }
 .hero-sub, .hero-empty { color: var(--ink-soft); }
+.hero-month {
+  background: var(--card) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--border);
+  border-bottom: 2px solid var(--gold);
+  box-shadow: 0 1px 4px rgba(31,46,74,.12);
+  color-scheme: light;
+  font-weight: 600;
+  text-align: center;
+  border-radius: 14px;
+  padding: 6px 12px;
+  width: auto;
+}
