@@ -1228,3 +1228,7 @@ details.ref h4 {
 .section-label::after { content: ""; display: block; width: 28px; height: 3px; border-radius: 2px; background: var(--gold); margin: 6px auto 0; }
 .dropzone { border-color: var(--gold); }
 a { text-decoration-color: var(--gold); }
+
+.auth-card h1 { font-family: Poppins, system-ui, sans-serif; font-weight: 600; letter-spacing: -0.01em; }
+.auth-card .card { border-top: 3px solid var(--gold); }
+.auth-logo { width: 72px; height: 72px; border-radius: 18px; }

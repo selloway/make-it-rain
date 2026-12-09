@@ -86,7 +86,7 @@ export default function Auth({ onSignedIn }: { onSignedIn: (username: string) =>
       <div className="card">
         <img src="/logo.webp?v=3" alt="Make It Rain logo" className="auth-logo" />
         <h1>
-          Make It <span className="rain">Rain</span>
+          Make It Rain
         </h1>
         <p className="lede">
           Alaska Airlines flight attendant pay, from trip screenshot to
