@@ -132,6 +132,11 @@ export default function App() {
           <button type="button" onClick={() => void handleSignOut()}>
             Sign out
           </button>
+          {adminStats ? (
+            <span className="small muted">
+              {adminStats.users} users · {adminStats.trips} trips
+            </span>
+          ) : null}
         </span>
       </header>
 
@@ -195,11 +200,6 @@ export default function App() {
             setTab('current');
           }}
         />
-      ) : null}
-      {adminStats ? (
-        <p className="small muted" style={{ textAlign: 'center', marginTop: 28 }}>
-          Admin: {adminStats.users} users · {adminStats.active_users} with trips · {adminStats.trips} trips saved
-        </p>
       ) : null}
       {tab === 'paystub' ? (
         <PaystubTab
