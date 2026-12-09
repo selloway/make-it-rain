@@ -757,7 +757,7 @@ function parseFormat2(text: string): ParsedTrip {
       `No guarantee pay on this trip — it paid above the minimum.`,
     );
   }
-  derivation.push('Trip Details doesn't show premium — add Crew Access if this trip pays extra.');
+  derivation.push("Trip Details doesn't show premium — add Crew Access if this trip pays extra.");
 
   // A-pay: the roster prints Pos once for the trip, not per leg. When the
   // whole trip is in the A position, the A-pay base is the base TFP
