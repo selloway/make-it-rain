@@ -1345,3 +1345,5 @@ a { text-decoration-color: var(--gold); }
 .hero-eyebrow::after { content: ""; display: block; width: 28px; height: 3px; border-radius: 2px; background: var(--gold); margin-top: 6px; }
 .field-row { flex-direction: row !important; }
 .field-row .field label { font-size: 13px; white-space: nowrap; }
+.hero { border-top: 3px solid var(--navy); }
+.hero-eyebrow::after { display: none; }
