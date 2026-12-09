@@ -344,8 +344,8 @@ describe('Trip Compare fields', () => {
     const p = parseTripText(TRIP_40033_FORMAT1);
     expect(p.tripDays).toBe(2);
     expect(p.layovers).toEqual(['FAI']);
-    // Day 1: 05:46→13:59 = 493; day 2: 05:10→06:31 = 81.
-    expect(p.dutyMinutes).toBe(574);
+    // Report to last arrival each day (header/layover-end report times).
+    expect(p.dutyMinutes).toBe(679);
   });
 });
 

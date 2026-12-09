@@ -315,6 +315,10 @@ function parseFormat1(text: string): ParsedTrip {
   };
 
   const layovers: string[] = [];
+  // Report time: first number in the header line (duty start). Later
+  // duty periods report at the layover block's end time.
+  let dutyStartAbs: number | null = startAbs;
+  const groupStarts: (number | null)[] = [];
   for (const block of blocks) {
     const parsed = parseF1Leg(block, headerPos);
     if (!parsed) {
@@ -323,22 +327,24 @@ function parseFormat1(text: string): ParsedTrip {
       const hotel = block.body.match(/\b([A-Z]{3})\s*-\s*[A-Z]/);
       if (hotel) layovers.push(hotel[1]);
       flushDuty();
+      dutyStartAbs = block.endAbs;
       continue;
     }
+    if (dutyLegs.length === 0) groupStarts.push(dutyStartAbs);
     legs.push(parsed.leg);
     dutyLegs.push(parsed);
   }
   flushDuty();
 
-  // Duty time: first departure to last arrival within each duty period
-  // (check-in/report time is not printed on Crew Access).
+  // Duty time: report (header/layover-end) to last arrival each period.
   let dutyMinutes: number | null = null;
-  for (const group of dutyGroups) {
+  dutyGroups.forEach((group, gi) => {
     const first = group[0];
     const last = group[group.length - 1];
-    if (first.startAbs === null || last.endAbs === null) continue;
-    dutyMinutes = (dutyMinutes ?? 0) + (last.endAbs - first.startAbs);
-  }
+    const start = groupStarts[gi] ?? first.startAbs;
+    if (start === null || last.endAbs === null) return;
+    dutyMinutes = (dutyMinutes ?? 0) + (last.endAbs - start);
+  });
   const tripDays = Math.floor(endAbs / 1440) - Math.floor(startAbs / 1440) + 1;
 
   const boardings = legs.filter((l) => !l.isDeadhead).length;
