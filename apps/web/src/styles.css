@@ -1353,3 +1353,4 @@ a { text-decoration-color: var(--gold); }
 
 .dz-sub { text-align: center; }
 .dropzone { text-align: center; }
+.hero { border-bottom: 1px solid var(--border); }
