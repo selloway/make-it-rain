@@ -352,6 +352,8 @@ function parseFormat1(text: string): ParsedTrip {
     if (start === null || last.endAbs === null) return;
     dutyMinutes = (dutyMinutes ?? 0) + (last.endAbs + 15 - start); // release = last arrival + :15
   });
+  // Deadhead-only trip (e.g. surface DH home): no duty period.
+  if (legs.length > 0 && legs.every((l) => l.isDeadhead)) dutyMinutes = null;
   const tripDays = Math.floor(endAbs / 1440) - Math.floor(startAbs / 1440) + 1;
 
   const boardings = legs.filter((l) => !l.isDeadhead).length;
