@@ -529,7 +529,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             {profile.seniorityStep ? (
               <>
                 <label htmlFor="anniv-date" style={{ marginTop: 10 }}>
-                  Step anniversary (DOR)
+                  Step anniversary (DOH)
                 </label>
                 <input
                   id="anniv-date"
@@ -544,8 +544,8 @@ export default function CurrentMonth(props: CurrentMonthProps) {
                 />
                 <div className="hint">
                   {profile.anniversaryDate && profile.anniversaryDate.length === 10
-                    ? `Your step is calculated from your DOR and advances automatically each anniversary. The contract scale bump each March is separate and already included.`
-                    : 'Enter your full DOR (with year) and your step calculates automatically. The contract scale bump each March is separate and already included.'}
+                    ? `Your step is calculated from your DOH and advances automatically each anniversary. The contract scale bump each March is separate and already included.`
+                    : 'Enter your full DOH (with year) and your step calculates automatically. The contract scale bump each March is separate and already included.'}
                 </div>
               </>
             ) : null}
