@@ -53,7 +53,7 @@ export default function Auth({ onSignedIn }: { onSignedIn: (username: string) =>
     return (
       <div className="auth-card">
         <div className="card">
-          <img src="/logo.webp" alt="Make It Rain logo" className="auth-logo" />
+          <img src="/logo.webp?v=3" alt="Make It Rain logo" className="auth-logo" />
           <h1>Save your recovery code</h1>
           <p className="lede">
             This is the only way back into your account if you forget your
@@ -84,7 +84,7 @@ export default function Auth({ onSignedIn }: { onSignedIn: (username: string) =>
   return (
     <div className="auth-card">
       <div className="card">
-        <img src="/logo.webp" alt="Make It Rain logo" className="auth-logo" />
+        <img src="/logo.webp?v=3" alt="Make It Rain logo" className="auth-logo" />
         <h1>
           Make It <span className="rain">Rain</span>
         </h1>

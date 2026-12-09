@@ -113,7 +113,7 @@ export default function App() {
     <div className="app">
       <header className="app-header">
         <div className="brand">
-          <img src="/logo.webp" alt="Make It Rain logo" className="logo-mark" />
+          <img src="/logo.webp?v=3" alt="Make It Rain logo" className="logo-mark" />
           <div>
             <h1 className="app-title">
               Make It <span className="rain">Rain</span>
