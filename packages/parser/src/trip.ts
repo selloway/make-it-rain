@@ -242,7 +242,14 @@ function parseFormat1(text: string): ParsedTrip {
   // itself is 4–6 digits, so it can never match this pattern.
   let premiumMultiplier: 1 | 1.5 | 2 | 2.5 | 3 = 1;
   for (const line of headerText.split('\n')) {
-    const flag = line.match(/^\s*(1\.5|2|2\.5|3)\s*x?\s*$/);
+    const flag =
+      line.match(/^\s*(1\.5|2|2\.5|3)\s*x?\s*$/) ??
+      // Small green flag OCRs without its dot, trailing the layover
+      // durations line: "17:39h 12:59h 15" = 1.5x.
+      (() => {
+        const m = line.match(/\d{1,2}:\d{2}h(?:\s+\d{1,2}:\d{2}h)*\s+(15|25)\s*$/);
+        return m ? [m[0], m[1] === '15' ? '1.5' : '2.5'] : null;
+      })();
     if (flag) {
       premiumMultiplier = Number(flag[1]) as 1.5 | 2 | 2.5 | 3;
       derivation.push(`Premium flag ${premiumMultiplier}x read from the top-right indicator.`);
