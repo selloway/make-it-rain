@@ -350,7 +350,7 @@ function parseFormat1(text: string): ParsedTrip {
     const last = group[group.length - 1];
     const start = groupStarts[gi] ?? first.startAbs;
     if (start === null || last.endAbs === null) return;
-    dutyMinutes = (dutyMinutes ?? 0) + (last.endAbs - start);
+    dutyMinutes = (dutyMinutes ?? 0) + (last.endAbs + 15 - start); // release = last arrival + :15
   });
   const tripDays = Math.floor(endAbs / 1440) - Math.floor(startAbs / 1440) + 1;
 

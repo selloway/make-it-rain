@@ -293,7 +293,7 @@ export default function Compare({
             </div>
           ))}
           <p className="small muted mt-16">
-            Priced at your rate. Duty time is report to last arrival each day.
+            Priced at your rate. Duty time is report to release (15 mins after last arrival) each day.
           </p>
         </>
       ) : null}

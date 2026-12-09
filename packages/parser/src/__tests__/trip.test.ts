@@ -345,7 +345,7 @@ describe('Trip Compare fields', () => {
     expect(p.tripDays).toBe(2);
     expect(p.layovers).toEqual(['FAI']);
     // Report to last arrival each day (header/layover-end report times).
-    expect(p.dutyMinutes).toBe(679);
+    expect(p.dutyMinutes).toBe(709); // +15 release each of 2 days
   });
 });
 
