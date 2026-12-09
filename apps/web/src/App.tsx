@@ -41,7 +41,14 @@ export default function App() {
 
   useEffect(() => {
     if (!username) return;
-    api.adminStats().then(setAdminStats).catch(() => setAdminStats(null));
+    let tries = 0;
+    const load = () => {
+      api.adminStats().then(setAdminStats).catch(() => {
+        tries += 1;
+        if (tries < 3) setTimeout(load, 2000);
+      });
+    };
+    load();
   }, [username]);
 
   const refresh = useCallback(async () => {
