@@ -1340,3 +1340,4 @@ a { text-decoration-color: var(--gold); }
   padding: 6px 12px;
   width: auto;
 }
+.step.done::before, .step.current::before { background: var(--gold); }

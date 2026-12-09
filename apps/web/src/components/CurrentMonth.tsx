@@ -135,11 +135,11 @@ function blankForm(date: string): TripForm {
 type StepState = 'done' | 'current' | 'todo';
 
 /** Guided flow: upload → review → totals. States follow the month's progress. */
-function Steps({ hasParsed, hasTrips }: { hasParsed: boolean; hasTrips: boolean }) {
+function Steps({ hasFiles, hasParsed, hasSaved }: { hasFiles: boolean; hasParsed: boolean; hasSaved: boolean }) {
   const steps: { label: string; sub: string; state: StepState }[] = [
-    { label: 'Upload', sub: 'Trip screenshot', state: hasParsed || hasTrips ? 'done' : 'current' },
-    { label: 'Review', sub: 'Check the details', state: hasTrips ? 'done' : hasParsed ? 'current' : 'todo' },
-    { label: 'Save', sub: 'Add it to your month', state: hasTrips ? 'done' : hasParsed ? 'current' : 'todo' },
+    { label: 'Upload', sub: 'Trip screenshot', state: hasFiles || hasParsed || hasSaved ? 'done' : 'current' },
+    { label: 'Review', sub: 'Check the details', state: hasSaved ? 'done' : hasParsed ? 'current' : 'todo' },
+    { label: 'Save', sub: 'Add it to your month', state: hasSaved ? 'done' : hasParsed ? 'current' : 'todo' },
   ];
   return (
     <ol className="steps" aria-label="How it works">
@@ -575,7 +575,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
         </details>
       </div>
 
-      <Steps hasParsed={!!parsed} hasTrips={!!month && month.trips.length > 0} />
+      <Steps hasFiles={files.length > 0} hasParsed={!!parsed} hasSaved={!!savedNote} />
 
       {/* Upload */}
       <div className="section">
