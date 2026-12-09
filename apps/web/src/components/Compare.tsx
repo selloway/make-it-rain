@@ -279,6 +279,10 @@ export default function Compare({
                   <strong>{c.trip.dutyMinutes ? (c.trip.headlineTfp / (c.trip.dutyMinutes / 60)).toFixed(2) : '—'}</strong>
                 </div>
                 <div>
+                  <div className="small muted">Block time</div>
+                  <strong>{fmtHours(c.trip.legs.filter((l) => !l.isDeadhead).reduce((sum, l) => sum + (l.blockMinutes ?? 0), 0))}</strong>
+                </div>
+                <div>
                   <div className="small muted">Sits</div>
                   <strong>{c.trip.sits}</strong>
                 </div>
