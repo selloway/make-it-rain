@@ -278,10 +278,12 @@ export default function Compare({
                   <strong>{c.trip.dutyMinutes ? (c.trip.headlineTfp / (c.trip.dutyMinutes / 60)).toFixed(2) : '—'}</strong>
                 </div>
                 <div>
-                  <div className="small muted">Sits / boardings</div>
-                  <strong>
-                    {c.trip.sits} / {c.trip.boardings}
-                  </strong>
+                  <div className="small muted">Sits</div>
+                  <strong>{c.trip.sits}</strong>
+                </div>
+                <div>
+                  <div className="small muted">Boardings</div>
+                  <strong>{c.trip.boardings}</strong>
                 </div>
               </div>
               {c.trip.warnings.length > 0 ? (
