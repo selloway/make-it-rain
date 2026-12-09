@@ -1349,3 +1349,4 @@ a { text-decoration-color: var(--gold); }
 .hero-eyebrow::after { display: none; }
 .dz-sub, .dz-title { text-wrap: balance; }
 .dz-sub { max-width: 38ch; margin-left: auto; margin-right: auto; }
+.hero { border-top: 1px solid var(--border); border-bottom: 3px solid var(--navy); }
