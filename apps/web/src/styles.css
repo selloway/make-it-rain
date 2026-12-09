@@ -1266,3 +1266,5 @@ a { text-decoration-color: var(--gold); }
 .month-compact { padding: 6px 10px; font-size: 15px; }
 .field-row { display: flex; gap: 12px; }
 .field-row .field { flex: 1; min-width: 0; }
+.hero-top { justify-content: space-between; }
+.hero-month { margin-left: auto; }
