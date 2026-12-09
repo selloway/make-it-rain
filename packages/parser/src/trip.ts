@@ -402,7 +402,7 @@ function parseFormat1(text: string): ParsedTrip {
   let premiumBaseTfp: number | undefined;
   if (premiumMultiplier > 1) {
     warnings.push(
-      `Heads up: this trip pays ${premiumMultiplier}x, but Crew Access doesn't show exactly which TFP the premium applies to. The total above may be a little high. Add the Trip Details page for the exact number.`,
+      `Heads up: this trip pays ${premiumMultiplier}x, but Crew Access doesn't show exactly which TFP the premium applies to. The total for this trip may be a little high. Add the Trip Details page for the exact number.`,
     );
   }
 
