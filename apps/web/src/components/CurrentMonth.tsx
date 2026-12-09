@@ -531,47 +531,21 @@ export default function CurrentMonth(props: CurrentMonthProps) {
                 <label htmlFor="anniv-date" style={{ marginTop: 10 }}>
                   Step anniversary (DOR)
                 </label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <select
-                    id="anniv-date"
-                    className="input"
-                    aria-label="Anniversary month"
-                    value={profile.anniversaryDate ? profile.anniversaryDate.slice(0, 2) : ''}
-                    onChange={(e) => {
-                      const mm = e.target.value;
-                      const dd = profile.anniversaryDate ? profile.anniversaryDate.slice(3) : '01';
-                      const nextProfile = { ...profile, anniversaryDate: mm ? `${mm}-${dd}` : null };
-                      onProfileChange(nextProfile);
-                      void api.saveProfile(nextProfile);
-                    }}
-                  >
-                    <option value="">Month</option>
-                    {['January','February','March','April','May','June','July','August','September','October','November','December'].map((name, i) => (
-                      <option key={name} value={String(i + 1).padStart(2, '0')}>{name}</option>
-                    ))}
-                  </select>
-                  <select
-                    className="input"
-                    aria-label="Anniversary day"
-                    value={profile.anniversaryDate ? profile.anniversaryDate.slice(3) : ''}
-                    onChange={(e) => {
-                      const dd = e.target.value;
-                      const mm = profile.anniversaryDate ? profile.anniversaryDate.slice(0, 2) : '01';
-                      const nextProfile = { ...profile, anniversaryDate: dd ? `${mm}-${dd}` : null };
-                      onProfileChange(nextProfile);
-                      void api.saveProfile(nextProfile);
-                    }}
-                  >
-                    <option value="">Day</option>
-                    {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map((d) => (
-                      <option key={d} value={d}>{Number(d)}</option>
-                    ))}
-                  </select>
-                </div>
+                <input
+                  id="anniv-date"
+                  className="input"
+                  type="date"
+                  value={profile.anniversaryDate && profile.anniversaryDate.length === 10 ? profile.anniversaryDate : ''}
+                  onChange={(e) => {
+                    const nextProfile = { ...profile, anniversaryDate: e.target.value || null };
+                    onProfileChange(nextProfile);
+                    void api.saveProfile(nextProfile);
+                  }}
+                />
                 <div className="hint">
-                  {profile.anniversaryDate
-                    ? `Step ${profile.seniorityStep} now — Step ${Math.min(14, profile.seniorityStep + 1)} from ${profile.anniversaryDate} each year, automatically. The contract scale bump each March is separate and already included.`
-                    : 'Set your DOR date and your step advances automatically each year. The contract scale bump each March is separate and already included.'}
+                  {profile.anniversaryDate && profile.anniversaryDate.length === 10
+                    ? `Your step is calculated from your DOR and advances automatically each anniversary. The contract scale bump each March is separate and already included.`
+                    : 'Enter your full DOR (with year) and your step calculates automatically. The contract scale bump each March is separate and already included.'}
                 </div>
               </>
             ) : null}

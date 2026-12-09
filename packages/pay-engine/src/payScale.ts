@@ -66,6 +66,14 @@ export function stepForDate(
   today: string,
   date: string,
 ): number {
+  if (anniversaryDate && /^\d{4}-\d{2}-\d{2}$/.test(anniversaryDate)) {
+    // Full DOR: step 1 from hire, +1 each anniversary (§21.B).
+    const years =
+      Number(date.slice(0, 4)) -
+      Number(anniversaryDate.slice(0, 4)) -
+      (date.slice(5) < anniversaryDate.slice(5) ? 1 : 0);
+    return Math.min(14, Math.max(1, years + 1));
+  }
   if (!anniversaryDate || !/^\d{2}-\d{2}$/.test(anniversaryDate)) return currentStep;
   const ty = Number(today.slice(0, 4));
   const dy = Number(date.slice(0, 4));

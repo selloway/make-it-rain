@@ -654,8 +654,8 @@ export function createApiRouter(): Router {
         anniversaryRaw === undefined || anniversaryRaw === null || anniversaryRaw === ''
           ? null
           : String(anniversaryRaw);
-      if (anniversaryDate !== null && !/^\d{2}-\d{2}$/.test(anniversaryDate)) {
-        throw badRequest('"anniversaryDate" must be MM-DD.');
+      if (anniversaryDate !== null && !/^(\d{4}-)?\d{2}-\d{2}$/.test(anniversaryDate)) {
+        throw badRequest('"anniversaryDate" must be YYYY-MM-DD.');
       }
       const customRateRaw = pick(req.body, 'customRate', 'custom_rate');
       const customRate =
