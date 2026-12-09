@@ -733,10 +733,10 @@ export default function CurrentMonth(props: CurrentMonthProps) {
                 value={form.baseTfp}
                 onChange={(e) => set('baseTfp', Number(e.target.value))}
               />
-              <div className="hint">Credited TFP, including any guarantee top-up, not counting sit + boarding.</div>
+              <div className="hint">Credited TFP, including any guarantee pay, not counting sit + boarding.</div>
             </div>
             <div className="field">
-              <label>Guarantee top-up (TFP)</label>
+              <label>Guarantee pay (TFP)</label>
               <input
                 className="input"
                 type="number"
@@ -744,7 +744,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
                 value={form.mprTopUpTfp}
                 onChange={(e) => set('mprTopUpTfp', Number(e.target.value))}
               />
-              <div className="hint">Extra credit when a pay minimum kicks in. Premium doesn’t multiply it.</div>
+              <div className="hint">Extra TFP added when a trip pays less than the minimum guarantee. Premium doesn’t multiply it.</div>
             </div>
           </div>
           <div className="field-row">
@@ -801,7 +801,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
                   value={form.premiumBaseTfp}
                   onChange={(e) => set('premiumBaseTfp', e.target.value)}
                 />{' '}
-                — leave blank to use base minus the guarantee top-up.
+                — leave blank to use base minus guarantee pay.
               </div>
             ) : null}
           </div>

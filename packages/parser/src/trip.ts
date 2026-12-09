@@ -194,7 +194,7 @@ function parseFormat1(text: string): ParsedTrip {
   }
   const tafbMinutes = endAbs - startAbs;
   derivation.push(
-    `TAFB = ${header[1]} ${startDay} ${startHhmm} → ${header[4]} ${endDay} ${endHhmm} = ${fmtMinutes(tafbMinutes)}.`,
+    `Away ${fmtMinutes(tafbMinutes)} — report ${header[1]} ${startDay} ${startHhmm}, release ${header[4]} ${endDay} ${endHhmm}.`,
   );
 
   // Header block: from the header range to the first leg range.
@@ -230,7 +230,7 @@ function parseFormat1(text: string): ParsedTrip {
       'Could not read the CR/TFP headline from this screenshot — type the base TFP from the screenshot into the form below (headline minus sit and boarding TFP), or add the Trip Details page.',
     );
   } else {
-    derivation.push(`Headline CR/TFP ${headlineTfp} as printed (includes sit + boarding TFP).`);
+    derivation.push(`${headlineTfp} TFP printed on the trip (that number already includes sit and boarding pay).`);
   }
 
   // Header Pos: "FD ANC GEG" — two-letter position + home + layover station.
@@ -252,12 +252,12 @@ function parseFormat1(text: string): ParsedTrip {
       })();
     if (flag) {
       premiumMultiplier = Number(flag[1]) as 1.5 | 2 | 2.5 | 3;
-      derivation.push(`Premium flag ${premiumMultiplier}x read from the top-right indicator.`);
+      derivation.push(`This trip pays ${premiumMultiplier}x premium.`);
       break;
     }
   }
   if (premiumMultiplier === 1) {
-    derivation.push('No premium flag on this trip (1x).');
+    derivation.push('No premium on this trip.');
   }
 
   // Leg / layover blocks after the header. Stop at the next roster
@@ -362,19 +362,19 @@ function parseFormat1(text: string): ParsedTrip {
   const working = legs.filter((l) => !l.isDeadhead).map((l) => l.flight);
   const deadheads = legs.filter((l) => l.isDeadhead).map((l) => l.flight);
   derivation.push(
-    `Boardings: ${boardings} working leg${boardings === 1 ? '' : 's'} (${working.join(', ') || 'none'}) × 0.5 TFP = ${boardingTfp} TFP` +
+    `${boardings} boarding${boardings === 1 ? '' : 's'} at 0.5 TFP each = ${boardingTfp} TFP` +
       (deadheads.length > 0
-        ? `; ${deadheads.join(', ')} ${deadheads.length === 1 ? 'is' : 'are'} deadhead${deadheads.length === 1 ? '' : 's'} — no boarding pay (§21.A.2).`
+        ? `; ${deadheads.join(', ')} ${deadheads.length === 1 ? 'is' : 'are'} deadhead${deadheads.length === 1 ? '' : 's'} — deadheads don't earn boarding pay.`
         : '.'),
   );
-  derivation.push(...sitNotes.map((n) => `Sit check: ${n}.`));
+  derivation.push(...sitNotes.map((n) => `${n}.`));
   derivation.push(
     headlineTfp > 0
-      ? `Base TFP = ${headlineTfp} − ${sitTfp} (sit) − ${boardingTfp} (boarding) = ${baseTfp}.`
-      : `Base TFP unknown until the CR/TFP headline is entered (sit ${sitTfp} + boarding ${boardingTfp} come off it).`,
+      ? `Base TFP ${baseTfp} — the ${headlineTfp} printed, minus sit and boarding pay.`
+      : `Base TFP couldn't be read — check it below.`,
   );
   derivation.push(
-    'Guarantee top-up: not shown on Crew Access — assumed 0. Add the Trip Details page if a pay minimum applied.',
+    "Crew Access doesn't show guarantee pay, so it's counted as 0. Add Trip Details if the trip paid less than the minimum.",
   );
 
   // A-pay: Pos == "FA". Per-leg TFP is not printed on the app view, so
@@ -385,13 +385,13 @@ function parseFormat1(text: string): ParsedTrip {
   const faLegs = legs.filter((l) => l.pos === 'FA' && !l.isDeadhead);
   if (headerPos === 'FA' && legs.length > 0 && legs.every((l) => l.isDeadhead || l.pos === 'FA')) {
     aPayTfp = baseTfp;
-    derivation.push(`A-pay: trip is in the A position (Pos FA) — A-pay base ${aPayTfp} TFP × $4.00 (§21.G).`);
+    derivation.push(`A position: extra $4.00 per TFP on ${aPayTfp} TFP.`);
   } else if (faLegs.length > 0) {
     warnings.push(
       `A-position leg${faLegs.length === 1 ? '' : 's'} found (${faLegs.map((l) => l.flight).join(', ')}), but per-leg TFP is not printed on Crew Access — A-pay needs the Trip Details page. A-pay left at $0.`,
     );
   } else {
-    derivation.push('A-pay: no leg in the A position (Pos FA) — $0.');
+    derivation.push('Not in the A position, so no A-pay.');
   }
 
   // Ground over 2:00 before a deadhead leg pays a sit like any other
@@ -445,7 +445,7 @@ function parseFormat1(text: string): ParsedTrip {
     }
   }
   if (delayNotes.length > 0) {
-    derivation.push(`Ground delay estimate from ETD badges: ${delayNotes.join('; ')}.`);
+    derivation.push(`Delay pay estimated from the ETD badges: ${delayNotes.join('; ')}.`);
   }
   if (groundDelayMinutes > 0) {
     warnings.push(
@@ -736,28 +736,28 @@ function parseFormat2(text: string): ParsedTrip {
     "Trip Details doesn't show premium. If this trip pays 1.5x or more, add the Crew Access screenshot too — that's where the premium flag is.",
   );
   const sits = sitTfp; // 1.0 TFP per sit (§21.T) — roster prints sit TFP directly.
-  derivation.push(`Roster Trip Summary: subtotal ${subtotalTfp}, sit ${sitTfp}, boarding ${boardingTfp}, total ${headlineTfp}.`);
+  derivation.push(`Trip Summary shows ${headlineTfp} TFP total.`);
   derivation.push(
-    `Base TFP = subtotal ${baseTfp} as printed (headline ${headlineTfp} − sit ${sitTfp} − boarding ${boardingTfp}).`,
+    `Base TFP ${baseTfp}, before sit and boarding pay.`,
   );
   derivation.push(
-    `Boardings: ${boardings} working legs × 0.5 TFP = ${boardingTfp} TFP` +
+    `${boardings} boardings at 0.5 TFP each = ${boardingTfp} TFP` +
       (legs.some((l) => l.isDeadhead)
-        ? `; ${legs.filter((l) => l.isDeadhead).map((l) => l.flight).join(', ')} ${legs.filter((l) => l.isDeadhead).length === 1 ? 'is' : 'are'} deadhead${legs.filter((l) => l.isDeadhead).length === 1 ? '' : 's'} — no boarding pay (§21.A.2).`
+        ? `; ${legs.filter((l) => l.isDeadhead).map((l) => l.flight).join(', ')} ${legs.filter((l) => l.isDeadhead).length === 1 ? 'is' : 'are'} deadhead${legs.filter((l) => l.isDeadhead).length === 1 ? '' : 's'} — deadheads don't earn boarding pay.`
         : '.'),
   );
-  derivation.push(`Sits: ${sits} TFP as printed in the Trip Summary (§21.T).`);
-  derivation.push(`TAFB ${fmtMinutes(tafbMinutes)} as printed in the Trip Summary.`);
+  derivation.push(`${sits} sit${sits === 1 ? '' : 's'} (1 TFP each).`);
+  derivation.push(`Away ${fmtMinutes(tafbMinutes)}.`);
   if (mprTopUpTfp > 0) {
     derivation.push(
-      `MPR top-up ${mprTopUpTfp} TFP: trip subtotal ${subtotalTfp} − sum of printed leg credits ${legCreditSum}. Premium base = ${baseTfp} − ${mprTopUpTfp} = ${premiumBaseTfp} (§21.U: premium never prices an MPR top-up).`,
+      `A pay minimum added ${mprTopUpTfp} TFP. Premium doesn't multiply that part.`,
     );
   } else {
     derivation.push(
-      `MPR top-up 0: trip subtotal ${subtotalTfp} equals the sum of printed leg credits ${legCreditSum}. Premium base = ${premiumBaseTfp}.`,
+      `No guarantee pay on this trip — it paid above the minimum.`,
     );
   }
-  derivation.push('No premium flag on the roster — multiplier 1 unless you set it.');
+  derivation.push('Trip Details doesn't show premium — add Crew Access if this trip pays extra.');
 
   // A-pay: the roster prints Pos once for the trip, not per leg. When the
   // whole trip is in the A position, the A-pay base is the base TFP
@@ -765,9 +765,9 @@ function parseFormat2(text: string): ParsedTrip {
   let aPayTfp = 0;
   if (tripPos === 'FA') {
     aPayTfp = baseTfp;
-    derivation.push(`A-pay: trip is in the A position (Pos FA) — A-pay base ${aPayTfp} TFP × $4.00 (§21.G).`);
+    derivation.push(`A position: extra $4.00 per TFP on ${aPayTfp} TFP.`);
   } else {
-    derivation.push('A-pay: trip Pos is not FA — $0. (The roster does not show per-leg positions; correct this if a leg was flown in the A position.)');
+    derivation.push('Not in the A position, so no A-pay. Fix below if a leg was flown as A.');
   }
 
   // A declined deadhead (FDHNN) is paid as flown — its printed credit
@@ -943,7 +943,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
   if (faLegs.length > 0 && faLegs.length === workingLegs.length) {
     aPayTfp = details.baseTfp;
     derivation.push(
-      `A-pay: trip is in the A position (Pos FA) — A-pay base ${aPayTfp} TFP × $4.00 (§21.G).`,
+      `A position: extra $4.00 per TFP on ${aPayTfp} TFP.`,
     );
   } else if (faLegs.length > 0) {
     aPayTfp = roundTfp(faLegs.reduce((s, l) => s + (l.creditedTfp ?? 0), 0));
@@ -951,7 +951,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
       `A-pay: ${faLegs.map((l) => l.flight).join(', ')} flown in the A position (Pos FA) — printed credits sum to ${aPayTfp} TFP × $4.00 (§21.G).`,
     );
   } else {
-    derivation.push('A-pay: no leg in the A position (Pos FA) — $0.');
+    derivation.push('Not in the A position, so no A-pay.');
   }
 
   const premiumMultiplier = Math.max(
@@ -963,7 +963,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
   );
   if ((details.mprTopUpTfp ?? 0) > 0) {
     derivation.push(
-      `MPR top-up ${details.mprTopUpTfp} TFP included in base. Premium base = ${details.baseTfp} − ${details.mprTopUpTfp} = ${details.premiumBaseTfp} (§21.U: premium never prices an MPR top-up).`,
+      `Includes ${details.mprTopUpTfp} TFP of guarantee pay. Premium doesn't multiply that part.`,
     );
   }
   if ((premiumMultiplier ?? 1) > 1) {
@@ -971,7 +971,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
       `Premium flag ${premiumMultiplier}x read from Crew Access; premium base ${details.premiumBaseTfp} TFP from Trip Details.`,
     );
   } else {
-    derivation.push('No premium flag on this trip (1x).');
+    derivation.push('No premium on this trip.');
   }
   derivation.push(
     `Sits: ${details.sitTfp} TFP and boarding ${details.boardingTfp} TFP as printed in the Trip Summary. TAFB ${fmtMinutes(details.tafbMinutes)} as printed.`,

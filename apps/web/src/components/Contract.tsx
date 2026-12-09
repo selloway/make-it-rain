@@ -35,7 +35,7 @@ const RULES: Rule[] = [
     title: 'Premium pay',
     section: '§5, §21.U',
     body: (t, r) =>
-      `${r.premiumBaseTfp} TFP at the premium rate. Premium never prices a minimum-pay top-up — the ${t.mprTopUpTfp ?? 0} TFP top-up is excluded from the base.`,
+      `${r.premiumBaseTfp} TFP at the premium rate. Premium never multiplies guarantee pay — the ${t.mprTopUpTfp ?? 0} TFP of it is left out.`,
     amount: (r) => r.lines.find((l) => /premium/.test(l.label))?.amount ?? null,
     fires: (t) => (t.premiumMultiplier ?? 1) > 1 || Boolean(t.reassignment),
   },
@@ -76,7 +76,7 @@ const RULES: Rule[] = [
     id: 'reserve',
     title: 'Reserve premium',
     section: '§11.G.2',
-    body: (t) => `${t.reserveFlownTfp} TFP actually flown and/or on APSB × $2.50. Guarantee top-ups and MPRs don't earn it.`,
+    body: (t) => `${t.reserveFlownTfp} TFP actually flown and/or on APSB × $2.50. Guarantee pay doesn't earn it.`,
     amount: (r) => r.lines.find((l) => l.label === 'Reserve premium')?.amount ?? null,
     fires: (t) => (t.reserveFlownTfp ?? 0) > 0,
   },
@@ -85,7 +85,7 @@ const RULES: Rule[] = [
     title: 'Minimum pay rules',
     section: '§21.D',
     body: (t) =>
-      `A ${t.mprTopUpTfp} TFP top-up brought this trip up to its minimum (duty-period, overnight, or sequence minimum). The top-up is paid at straight time and never earns premium.`,
+      `This trip paid less than the minimum guarantee, so ${t.mprTopUpTfp} TFP of guarantee pay was added. It pays straight time and never earns premium.`,
     amount: () => null,
     fires: (t) => (t.mprTopUpTfp ?? 0) > 0,
   },
