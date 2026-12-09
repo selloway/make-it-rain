@@ -20,6 +20,7 @@ export default function History({
   const [months, setMonths] = useState<MonthSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [openTrip, setOpenTrip] = useState<string | null>(null);
 
   async function load() {
     try {
@@ -102,14 +103,15 @@ export default function History({
               .slice()
               .sort((a, b) => a.tripDate.localeCompare(b.tripDate))
               .map((trip) => (
+                <div key={trip.id} style={{ borderBottom: '1px solid var(--border)' }}>
                 <div
-                  key={trip.id}
+                  onClick={() => setOpenTrip(openTrip === trip.id ? null : trip.id)}
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
                     gap: 12,
-                    padding: '6px 0',
-                    borderBottom: '1px solid var(--border)',
+                    padding: '10px 0',
+                    cursor: 'pointer',
                   }}
                 >
                   <span>
@@ -127,7 +129,23 @@ export default function History({
                       </span>
                     ) : null}
                   </span>
-                  <strong>{fmtCents(trip.totalCents)}</strong>
+                  <strong>{fmtCents(trip.totalCents)} {openTrip === trip.id ? '▾' : '›'}</strong>
+                </div>
+                {openTrip === trip.id ? (
+                  <div style={{ padding: '0 0 12px' }}>
+                    {trip.lines.map((l, i) => (
+                      <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }} className="small">
+                        <span>{l.label}{l.tfp ? ` · ${l.tfp} TFP` : ''}</span>
+                        <span>{fmtCents(Math.round(l.amount * 100))}</span>
+                      </div>
+                    ))}
+                    {!trip.details ? (
+                      <p className="small muted" style={{ marginTop: 8 }}>
+                        Leg details weren't saved for this trip — re-upload its screenshot in Add a Trip to fill them in.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
                 </div>
               ))}
             <button
