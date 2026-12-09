@@ -231,8 +231,8 @@ export default function Compare({
           {ranked.map((c, i) => (
             <div className="card mt-16" key={c.key}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                <strong>
-                  #{i + 1} · Trip {c.trip.tripNumber}
+                <strong style={{ fontSize: 19 }}>
+                  #{i + 1} · {c.trip.layovers.length > 0 ? c.trip.layovers.join(' · ') : `Trip ${c.trip.tripNumber}`}
                   {c.trip.premiumMultiplier && c.trip.premiumMultiplier > 1
                     ? ` · ${c.trip.premiumMultiplier}x`
                     : ''}
@@ -242,7 +242,7 @@ export default function Compare({
               <p className="small muted" style={{ margin: '4px 0 0' }}>
                 {fmtDate(c.trip.tripDate)}
                 {c.trip.tripDays ? ` · ${c.trip.tripDays} day${c.trip.tripDays > 1 ? 's' : ''}` : ''}
-                {c.trip.layovers.length > 0 ? ` · layover ${c.trip.layovers.join(', ')}` : ''}
+                {c.trip.layovers.length > 0 ? ` · Trip ${c.trip.tripNumber}` : ''}
                 {' · '}{sort === 'totalTfp' ? <strong style={{ color: 'var(--gold-dark)' }}>{c.trip.headlineTfp} TFP</strong> : `${c.trip.headlineTfp} TFP`}
               </p>
               <div
