@@ -1305,3 +1305,25 @@ a { text-decoration-color: var(--gold); }
   text-align: center;
   padding: 6px 12px;
 }
+
+/* Hero softened */
+.hero {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--gold);
+  box-shadow: 0 2px 10px rgba(31,46,74,.08);
+}
+.hero-eyebrow { color: var(--muted); }
+.hero-top { padding-right: 14px; }
+.hero-month {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-bottom: 2px solid var(--gold);
+  box-shadow: 0 1px 4px rgba(31,46,74,.12);
+  color-scheme: light;
+}
+.hero-takehome { color: var(--ink); }
+.hero-takehome-pct { color: var(--muted); }
+.hero-sub, .hero-empty { color: var(--ink-soft); }
