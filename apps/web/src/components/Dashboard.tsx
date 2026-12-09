@@ -188,13 +188,13 @@ export default function Dashboard({
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
-                  padding: '6px 0',
+                  padding: '12px 0',
                   borderBottom: '1px solid var(--border)',
                 }}
               >
                 <button
                   className="btn btn-ghost btn-small"
-                  style={{ padding: 0 }}
+                  style={{ padding: '6px 14px' }}
                   onClick={() => onOpenHistory(m.bidMonth)}
                 >
                   {monthLabel(m.bidMonth)}
