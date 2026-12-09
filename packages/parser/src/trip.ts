@@ -402,7 +402,7 @@ function parseFormat1(text: string): ParsedTrip {
   let premiumBaseTfp: number | undefined;
   if (premiumMultiplier > 1) {
     warnings.push(
-      `${premiumMultiplier}x premium flagged, but the premium base cannot be derived from Crew Access — the Trip Details page is needed: premium never multiplies a guarantee top-up. Premium base left unset; the priced total will be too high until it is set.`,
+      `Heads up: this trip pays ${premiumMultiplier}x, but Crew Access doesn't show exactly which TFP the premium applies to. The total above may be a little high. Add the Trip Details page for the exact number.`,
     );
   }
 
