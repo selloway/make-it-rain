@@ -1235,3 +1235,4 @@ a { text-decoration-color: var(--gold); }
 .auth-card .card { text-align: center; }
 .auth-logo { display: block; margin: 0 auto 16px; }
 .auth-card form, .auth-card .field { text-align: left; }
+.auth-card .lede { text-wrap: balance; max-width: 34ch; margin-left: auto; margin-right: auto; line-height: 1.55; }
