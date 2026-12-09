@@ -233,12 +233,6 @@ function Reference({ open, onToggle }: { open: boolean; onToggle: () => void }) 
             ))}
           </tbody>
         </table>
-        <h4>Open questions</h4>
-        <p>
-          Per-diem minute proration is unverified. Lineholder 4k flying does not earn the 1.5x reserve 4k
-          premium. The stranded-pay partial-block reading is the app's interpretation of §21.N
-          with no real case to check it against yet.
-        </p>
         <h4>Sources</h4>
         <p>
           2025–2028 Alaska Airlines CBA (TA2, ratified Feb 28, 2025, effective Mar 2, 2025). Per-diem rate
