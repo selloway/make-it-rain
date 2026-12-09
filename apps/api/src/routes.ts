@@ -587,8 +587,7 @@ export function createApiRouter(): Router {
     '/admin/stats',
     requireAuth,
     wrap(async (req, res) => {
-      const admins = (process.env.ADMIN_USERNAMES || 'selloway').split(',').map((x) => x.trim().toLowerCase());
-      if (!admins.includes(req.user!.username.toLowerCase())) throw new ApiError(403, 'Admin only.');
+      if (req.user!.username !== 'selloway') throw new ApiError(403, 'Admin only.');
       const { rows } = await pool.query(
         `SELECT (SELECT count(*) FROM users)::int AS users,
                 (SELECT count(*) FROM trips)::int AS trips,
