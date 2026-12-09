@@ -583,6 +583,22 @@ export function createApiRouter(): Router {
     }),
   );
 
+  router.get(
+    '/admin/stats',
+    requireAuth,
+    wrap(async (req, res) => {
+      const admins = (process.env.ADMIN_USERNAMES || 'selloway').split(',').map((x) => x.trim().toLowerCase());
+      if (!admins.includes(req.user!.username.toLowerCase())) throw new ApiError(403, 'Admin only.');
+      const { rows } = await pool.query(
+        `SELECT (SELECT count(*) FROM users)::int AS users,
+                (SELECT count(*) FROM trips)::int AS trips,
+                (SELECT count(*) FROM months)::int AS months,
+                (SELECT count(DISTINCT user_id) FROM trips)::int AS active_users`,
+      );
+      res.json(rows[0]);
+    }),
+  );
+
   // ------------------------------------------------------------ state
   router.get(
     '/state',

@@ -13,7 +13,7 @@ import CurrentMonth from './components/CurrentMonth';
 import Dashboard from './components/Dashboard';
 import History from './components/History';
 import PaystubTab from './components/PaystubTab';
-import { api, bidMonthOf, getToken, type MonthState, type Profile, type TripInput } from './api';
+import { api, bidMonthOf, getToken, type AdminStats, type MonthState, type Profile, type TripInput } from './api';
 
 type Tab = 'dashboard' | 'current' | 'compare' | 'history' | 'paystub';
 
@@ -36,7 +36,13 @@ export default function App() {
   const [historyFocus, setHistoryFocus] = useState<string | null>(null);
   const [contractRate, setContractRate] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [adminStats, setAdminStats] = useState<AdminStats | null>(null);
   const contractKeyRef = useRef('');
+
+  useEffect(() => {
+    if (!username) return;
+    api.adminStats().then(setAdminStats).catch(() => setAdminStats(null));
+  }, [username]);
 
   const refresh = useCallback(async () => {
     const state = await api.getState();
@@ -189,6 +195,11 @@ export default function App() {
             setTab('current');
           }}
         />
+      ) : null}
+      {adminStats ? (
+        <p className="small muted" style={{ textAlign: 'center', marginTop: 28 }}>
+          Admin: {adminStats.users} users · {adminStats.active_users} with trips · {adminStats.trips} trips saved
+        </p>
       ) : null}
       {tab === 'paystub' ? (
         <PaystubTab
