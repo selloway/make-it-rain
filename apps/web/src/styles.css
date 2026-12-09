@@ -1369,3 +1369,4 @@ select.input.rank-select { background: #fff; border: 1px solid var(--border); bo
 .field label { overflow-wrap: break-word; }
 .field-row .field label { font-size: 14px; line-height: 1.3; display: block; }
 .account { white-space: normal; text-align: right; }
+.field-row .field label { font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
