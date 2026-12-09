@@ -153,10 +153,9 @@ export default function Compare({
         Trip Scout
       </p>
       <p className="page-desc">
-        Comparing open trips? Drop screenshots of the ones you're eyeing and
-        Trip Scout prices each one — total pay, dollars per hour away, TFP
-        per day — ranked so the best money for your time rises to the top.
-        Nothing is saved unless you add it to your month.
+        Eyeing open trips? Drop screenshots and Trip Scout prices each one —
+        total pay, $/hour away, TFP/day — ranked best money for your time
+        first. Decide to pick one up? Add it to your month with one click.
       </p>
       <div
         className="dropzone"
