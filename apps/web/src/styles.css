@@ -1236,3 +1236,15 @@ a { text-decoration-color: var(--gold); }
 .auth-logo { display: block; margin: 0 auto 16px; }
 .auth-card form, .auth-card .field { text-align: left; }
 .auth-card .lede { text-wrap: balance; max-width: 34ch; margin-left: auto; margin-right: auto; line-height: 1.55; }
+.hero-month {
+  background: var(--navy);
+  color: var(--paper);
+  border: none;
+  border-bottom: 3px solid var(--gold);
+  border-radius: 14px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(31,46,74,.25);
+  cursor: pointer;
+  color-scheme: dark;
+}
