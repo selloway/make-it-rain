@@ -699,13 +699,14 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             </div>
           ) : null}
           {parsed?.derivation?.length ? (
-            <div className="derivation">
+            <details className="derivation">
+              <summary>How this was read</summary>
               <ul>
                 {parsed.derivation.map((d) => (
                   <li key={d}>{d}</li>
                 ))}
               </ul>
-            </div>
+            </details>
           ) : null}
           <div className="field-row">
             <div className="field">
