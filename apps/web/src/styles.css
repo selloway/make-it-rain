@@ -96,6 +96,7 @@ a {
 }
 
 .app-title {
+  font-family: Poppins, system-ui, sans-serif;
   font-size: 30px;
   font-weight: 650;
   letter-spacing: -0.01em;
