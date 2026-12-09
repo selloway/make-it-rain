@@ -15,7 +15,7 @@ import { api, fmtCents, fmtDate, type MonthState, type Profile,
   detailsFromParsed,
 } from '../api';
 
-type SortKey = 'perAway' | 'total' | 'perDuty' | 'tfpPerDay' | 'totalTfp';
+type SortKey = 'perAway' | 'total' | 'perDuty' | 'tfpPerDay' | 'totalTfp' | 'payPerDay';
 
 interface Candidate {
   key: string;
@@ -130,6 +130,8 @@ export default function Compare({
             ? (c.tfpPerDay ?? -1)
             : sort === 'totalTfp'
               ? c.trip.headlineTfp
+              : sort === 'payPerDay'
+                ? (c.trip.tripDays ? c.total / c.trip.tripDays : -1)
               : c.perAway;
     return [...candidates].sort((a, b) => value(b) - value(a));
   }, [candidates, sort]);
@@ -209,6 +211,7 @@ export default function Compare({
                 <option value="perDuty">Pay per duty hour</option>
                 <option value="tfpPerDay">TFP per day</option>
                 <option value="totalTfp">Total TFP</option>
+                <option value="payPerDay">Pay per day</option>
               </select>
             </label>
             <button
@@ -262,6 +265,10 @@ export default function Compare({
                 <div>
                   <div className="small muted">TFP per day</div>
                   <strong>{c.tfpPerDay !== null ? c.tfpPerDay.toFixed(1) : '—'}</strong>
+                </div>
+                <div>
+                  <div className="small muted">Pay per day</div>
+                  <strong>{c.trip.tripDays ? `$${(c.total / c.trip.tripDays).toFixed(2)}` : '—'}</strong>
                 </div>
                 <div>
                   <div className="small muted">Sits / boardings</div>
