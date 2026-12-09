@@ -1362,3 +1362,6 @@ a { text-decoration-color: var(--gold); }
 .card-compact .hero-eyebrow::after { display: block; }
 .hero .hero-eyebrow::after { display: block; }
 .derivation summary { cursor: pointer; font-size: var(--fs-small); color: var(--muted); font-weight: 600; }
+.field { min-width: 0; }
+.input { max-width: 100%; box-sizing: border-box; }
+input[type="date"].input { min-width: 0; -webkit-appearance: none; appearance: none; }
