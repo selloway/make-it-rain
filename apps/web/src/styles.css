@@ -1257,3 +1257,4 @@ a { text-decoration-color: var(--gold); }
   color-scheme: light;
 }
 .section-label::after { margin: 6px 0 0; }
+.hero-month { width: 138px; }
