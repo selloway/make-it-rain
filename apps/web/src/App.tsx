@@ -143,7 +143,7 @@ export default function App() {
           </button>
           {adminStats ? (
             <span className="small muted">
-              {adminStats.users} users · {adminStats.trips} trips{adminStats.usernames ? ` (${adminStats.usernames.join(', ')})` : ''}
+              {adminStats.users} users · {adminStats.trips} trips
             </span>
           ) : username.trim().toLowerCase() === 'selloway' && adminError ? (
             <span className="small muted">stats: {adminError}</span>

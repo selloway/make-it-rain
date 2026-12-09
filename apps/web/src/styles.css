@@ -1368,3 +1368,4 @@ input[type="date"].input { min-width: 0; -webkit-appearance: none; appearance: n
 select.input.rank-select { background: #fff; border: 1px solid var(--border); border-bottom: 2px solid var(--gold); border-radius: 14px; box-shadow: 0 1px 4px rgba(31,46,74,.12); font-weight: 600; padding: 10px 12px; }
 .field label { overflow-wrap: break-word; }
 .field-row .field label { font-size: 14px; line-height: 1.3; display: block; }
+.account { white-space: normal; text-align: right; }
