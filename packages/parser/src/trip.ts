@@ -982,7 +982,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
 
   // Crew Access warnings the Trip Details page resolves.
   const resolved = [
-    /premium base cannot be derived/i,
+    /may be a little high/i,
     /A-pay needs the Trip Details page/i,
     /counts as a sit here — confirm against the roster/i,
   ];
