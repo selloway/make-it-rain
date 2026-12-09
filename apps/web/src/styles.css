@@ -103,7 +103,7 @@ a {
 }
 
 .app-title .rain {
-  color: var(--sky-text);
+  color: inherit;
 }
 
 .account {
