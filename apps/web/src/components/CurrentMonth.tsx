@@ -606,7 +606,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           <p className="dz-title">
             {files.length > 0 ? 'Add another screenshot' : 'Drop trip screenshots here'}
           </p>
-          <p className="dz-sub">or tap to choose. One trip at a time — one screenshot works, add both pages for accuracy.</p>
+          <p className="dz-sub">or tap to choose. One trip at a time. Won't fit in one screenshot? Add it in parts — both pages, or scrolled pieces.</p>
         </div>
         {items.length > 0 ? (
           <ul className="file-list">
