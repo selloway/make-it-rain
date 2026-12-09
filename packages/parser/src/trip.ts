@@ -350,7 +350,10 @@ function parseFormat1(text: string): ParsedTrip {
     const last = group[group.length - 1];
     const start = groupStarts[gi] ?? first.startAbs;
     if (start === null || last.endAbs === null) return;
-    dutyMinutes = (dutyMinutes ?? 0) + (last.endAbs + 15 - start); // release = last arrival + :15
+    const dhMinutes = group
+      .filter((g) => g.leg.isDeadhead && g.startAbs !== null && g.endAbs !== null)
+      .reduce((sum, g) => sum + ((g.endAbs as number) - (g.startAbs as number)), 0);
+    dutyMinutes = (dutyMinutes ?? 0) + Math.max(0, last.endAbs + 15 - start - dhMinutes);
   });
   // Deadhead-only trip (e.g. surface DH home): no duty period.
   if (legs.length > 0 && legs.every((l) => l.isDeadhead)) dutyMinutes = null;
