@@ -243,7 +243,7 @@ export default function Compare({
                 {fmtDate(c.trip.tripDate)}
                 {c.trip.tripDays ? ` · ${c.trip.tripDays} day${c.trip.tripDays > 1 ? 's' : ''}` : ''}
                 {c.trip.layovers.length > 0 ? ` · layover ${c.trip.layovers.join(', ')}` : ''}
-                {` · ${c.trip.headlineTfp} TFP`}
+                {' · '}{sort === 'totalTfp' ? <strong style={{ color: 'var(--gold-dark)' }}>{c.trip.headlineTfp} TFP</strong> : `${c.trip.headlineTfp} TFP`}
               </p>
               <div
                 style={{
@@ -253,28 +253,28 @@ export default function Compare({
                   marginTop: 12,
                 }}
               >
-                <div>
-                  <div className="small muted">Per hour away</div>
+                <div style={{ order: sort === 'perAway' ? -1 : 0 }}>
+                  <div className="small muted" style={{ color: sort === 'perAway' ? 'var(--gold-dark)' : undefined, fontWeight: sort === 'perAway' ? 700 : undefined }}>Per hour away</div>
                   <strong>${c.perAway.toFixed(2)}</strong>
                   <div className="small muted">{fmtHours(c.trip.tafbMinutes)} away</div>
                 </div>
-                <div>
-                  <div className="small muted">Per duty hour</div>
+                <div style={{ order: sort === 'perDuty' ? -1 : 0 }}>
+                  <div className="small muted" style={{ color: sort === 'perDuty' ? 'var(--gold-dark)' : undefined, fontWeight: sort === 'perDuty' ? 700 : undefined }}>Per duty hour</div>
                   <strong>{c.perDuty !== null ? `$${c.perDuty.toFixed(2)}` : '—'}</strong>
                   <div className="small muted">
                     {c.trip.dutyMinutes ? `${fmtHours(c.trip.dutyMinutes)} duty` : ''}
                   </div>
                 </div>
-                <div>
-                  <div className="small muted">TFP per day</div>
+                <div style={{ order: sort === 'tfpPerDay' ? -1 : 0 }}>
+                  <div className="small muted" style={{ color: sort === 'tfpPerDay' ? 'var(--gold-dark)' : undefined, fontWeight: sort === 'tfpPerDay' ? 700 : undefined }}>TFP per day</div>
                   <strong>{c.tfpPerDay !== null ? c.tfpPerDay.toFixed(1) : '—'}</strong>
                 </div>
-                <div>
-                  <div className="small muted">Pay per day</div>
+                <div style={{ order: sort === 'payPerDay' ? -1 : 0 }}>
+                  <div className="small muted" style={{ color: sort === 'payPerDay' ? 'var(--gold-dark)' : undefined, fontWeight: sort === 'payPerDay' ? 700 : undefined }}>Pay per day</div>
                   <strong>{c.trip.tripDays ? `$${(c.total / c.trip.tripDays).toFixed(2)}` : '—'}</strong>
                 </div>
-                <div>
-                  <div className="small muted">TFP / duty hour</div>
+                <div style={{ order: sort === 'tfpPerDuty' ? -1 : 0 }}>
+                  <div className="small muted" style={{ color: sort === 'tfpPerDuty' ? 'var(--gold-dark)' : undefined, fontWeight: sort === 'tfpPerDuty' ? 700 : undefined }}>TFP / duty hour</div>
                   <strong>{c.trip.dutyMinutes ? (c.trip.headlineTfp / (c.trip.dutyMinutes / 60)).toFixed(2) : '—'}</strong>
                 </div>
                 <div>
