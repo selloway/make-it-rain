@@ -209,7 +209,7 @@ export default function Dashboard({
         ) : null}
       </div>
 
-      <button className="btn btn-primary mt-24" onClick={onAddTrip}>
+      <button className="btn btn-primary mt-24" style={{ width: '100%' }} onClick={onAddTrip}>
         Add a trip
       </button>
     </div>
