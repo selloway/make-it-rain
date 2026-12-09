@@ -1341,3 +1341,5 @@ a { text-decoration-color: var(--gold); }
   width: auto;
 }
 .step.done::before, .step.current::before { background: var(--gold); }
+.hero { border-top: 1px solid var(--border); }
+.hero-eyebrow::after { content: ""; display: block; width: 28px; height: 3px; border-radius: 2px; background: var(--gold); margin-top: 6px; }
