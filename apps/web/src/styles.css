@@ -1294,3 +1294,14 @@ a { text-decoration-color: var(--gold); }
 .hero-takehome { color: var(--paper); }
 .hero-takehome-pct { color: rgba(244,241,234,.65); }
 .hero-sub, .hero-empty { color: rgba(244,241,234,.7); }
+.month-compact {
+  width: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-bottom: 2px solid var(--gold);
+  border-radius: 14px;
+  box-shadow: 0 1px 4px rgba(31,46,74,.12);
+  font-weight: 600;
+  text-align: center;
+  padding: 6px 12px;
+}
