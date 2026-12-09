@@ -474,7 +474,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             <select
               id="rate-step"
               className="input"
-              value={profile.customRate ? 'custom' : (profile.seniorityStep ?? '')}
+              value={profile.customRate ? 'custom' : profile.anniversaryDate && profile.anniversaryDate.length === 10 ? stepForDate(profile.seniorityStep ?? 1, profile.anniversaryDate, new Date().toISOString().slice(0, 10), `${bidMonth}-01`) : (profile.seniorityStep ?? '')}
               onChange={(e) => {
                 const v = e.target.value;
                 if (v === 'custom') {
