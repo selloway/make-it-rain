@@ -393,7 +393,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
   }
 
   async function changeRate(next: { seniorityStep: number | null; customRate: number | null }) {
-    const nextProfile = { ...profile, ...next };
+    const nextProfile = { ...profile, ...next, anniversaryDate: null };
     onProfileChange(nextProfile);
     await api.saveProfile(nextProfile);
     const today = new Date().toISOString().slice(0, 10);
@@ -401,7 +401,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
       next.customRate ??
       (next.seniorityStep
         ? getStepRate(
-            stepForDate(next.seniorityStep, profile.anniversaryDate, today, `${bidMonth}-01`),
+            stepForDate(next.seniorityStep, null, today, `${bidMonth}-01`),
             `${bidMonth}-01`,
           )
         : 0);
