@@ -205,6 +205,32 @@ export default function PaystubTab({
             <p>{ocrError}</p>
           </div>
         ) : null}
+
+        <div className="field-row mt-16">
+          <div className="field">
+            <label>Pay month (on the stub)</label>
+            <input
+              className="input month-compact"
+              type="month"
+              value={payMonth}
+              onChange={(e) => {
+                if (!e.target.value) return;
+                setPayMonth(e.target.value);
+                setTripMonth(prevBidMonth(e.target.value));
+              }}
+            />
+          </div>
+          <div className="field">
+            <label>Trip month (what it pays for)</label>
+            <input
+              className="input month-compact"
+              type="month"
+              value={tripMonth}
+              onChange={(e) => e.target.value && setTripMonth(e.target.value)}
+            />
+            <div className="hint">Defaults to the month before the pay month — change it if yours differs.</div>
+          </div>
+        </div>
         <div className="mt-16" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn btn-primary" disabled={!file || !!ocrStatus} onClick={() => void readStub()}>
             Read paycheck
@@ -234,31 +260,6 @@ export default function PaystubTab({
           </div>
         ) : null}
 
-        <div className="field-row mt-24">
-          <div className="field">
-            <label>Pay month (on the stub)</label>
-            <input
-              className="input"
-              type="month"
-              value={payMonth}
-              onChange={(e) => {
-                if (!e.target.value) return;
-                setPayMonth(e.target.value);
-                setTripMonth(prevBidMonth(e.target.value));
-              }}
-            />
-          </div>
-          <div className="field">
-            <label>Trip month (what it pays for)</label>
-            <input
-              className="input"
-              type="month"
-              value={tripMonth}
-              onChange={(e) => e.target.value && setTripMonth(e.target.value)}
-            />
-            <div className="hint">Defaults to the month before the pay month — change it if yours differs.</div>
-          </div>
-        </div>
       </div>
 
       {lines.length > 0 ? (

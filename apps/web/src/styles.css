@@ -1262,3 +1262,7 @@ a { text-decoration-color: var(--gold); }
 
 .section-label-center { text-align: center; }
 .section-label-center::after { margin: 6px auto 0; }
+
+.month-compact { padding: 6px 10px; font-size: 15px; }
+.field-row { display: flex; gap: 12px; }
+.field-row .field { flex: 1; min-width: 0; }
