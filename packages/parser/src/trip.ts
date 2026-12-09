@@ -354,6 +354,9 @@ function parseFormat1(text: string): ParsedTrip {
   });
   const tripDays = Math.floor(endAbs / 1440) - Math.floor(startAbs / 1440) + 1;
 
+  warnings.push(
+    "Trip Details doesn't show premium. If this trip pays 1.5x or more, add the Crew Access screenshot too — that's where the premium flag is.",
+  );
   const boardings = legs.filter((l) => !l.isDeadhead).length;
   const boardingTfp = roundTfp(boardings * 0.5);
   const sitTfp = roundTfp(sits * 1.0);
@@ -912,7 +915,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
   const derivation: string[] = [
     `Merged Crew Access + Trip Details for trip ${details.tripNumber}: premium flag and leg positions from Crew Access, credits and premium base from Trip Details.`,
   ];
-  const warnings: string[] = [...details.warnings];
+  const warnings: string[] = details.warnings.filter((w) => !/doesn't show premium/.test(w));
 
   if (Math.abs(crew.headlineTfp - details.headlineTfp) > 0.05) {
     warnings.push(
