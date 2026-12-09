@@ -580,7 +580,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
       {/* Upload */}
       <div className="section">
         <p className="section-label section-label-center">
-          Trip screenshots: Crew Access and/or Trip Details page
+          Trip screenshots<br />Crew Access and/or Trip Details page
         </p>
         <div
           className="dropzone"
