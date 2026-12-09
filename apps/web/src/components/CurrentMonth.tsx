@@ -647,26 +647,12 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           <div className="notice notice-error mt-16">
             <p>{ocrError}</p>
             {ocrText ? (
-              <details style={{ marginTop: 8 }}>
-                <summary>What the reader saw</summary>
-                <pre
-                  style={{
-                    whiteSpace: 'pre-wrap',
-                    fontSize: 12,
-                    marginTop: 8,
-                    maxHeight: 240,
-                    overflow: 'auto',
-                  }}
-                >
-                  {ocrText}
-                </pre>
-                <button
-                  className="btn btn-ghost btn-small"
-                  onClick={() => void navigator.clipboard?.writeText(ocrText)}
-                >
-                  Copy reader text
-                </button>
-              </details>
+              <button
+                className="btn btn-ghost btn-small"
+                onClick={() => void navigator.clipboard?.writeText(ocrText)}
+              >
+                Copy details for support
+              </button>
             ) : null}
           </div>
         ) : null}

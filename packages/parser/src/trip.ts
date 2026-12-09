@@ -158,7 +158,7 @@ function parseFormat1(text: string): ParsedTrip {
     ranges.push({ match: m, index: m.index });
   }
   if (ranges.length === 0) {
-    throw new Error('Could not read this trip screenshot: no date/time range found.');
+    throw new Error("That doesn't look like a trip screenshot. Try a Crew Access or Trip Details screenshot.");
   }
 
   // The expanded trip's header block carries "Trip" + its number, and
@@ -190,7 +190,7 @@ function parseFormat1(text: string): ParsedTrip {
   const startAbs = absoluteMinutes(year, startMonth, startDay, startHhmm);
   const endAbs = absoluteMinutes(year, endMonth, endDay, endHhmm);
   if (startAbs === null || endAbs === null || endAbs <= startAbs) {
-    throw new Error('Could not read this trip screenshot: header date range does not parse.');
+    throw new Error("Couldn't read the dates on that screenshot. Try a clearer one.");
   }
   const tafbMinutes = endAbs - startAbs;
   derivation.push(
@@ -208,7 +208,7 @@ function parseFormat1(text: string): ParsedTrip {
     headerText.match(/(?<![\d:])(\d{5})(?![\d:])/);
   if (!tripMatch) {
     throw new Error(
-      'Could not read this trip screenshot: trip number not found. If the trip card is small in the image, crop tighter to it and try again.',
+      "Couldn't find the trip number. If the trip card is small in the image, crop tighter to it and try again.",
     );
   }
   const tripNumber = tripMatch[1];
@@ -840,7 +840,7 @@ const TRIP_DETAILS_RE = /roster trip information|trip summary|duty summary/i;
 export function parseTripTexts(texts: string[]): ParsedTrip {
   const cleaned = texts.map((t) => t.trim()).filter((t) => t.length > 0);
   if (cleaned.length === 0) {
-    throw new Error('Could not read this trip screenshot: no text found.');
+    throw new Error("Couldn't read any text in that image. Try a screenshot instead of a photo.");
   }
   if (cleaned.length === 1) return parseTripText(cleaned[0]);
 
