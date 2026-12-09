@@ -1256,3 +1256,4 @@ a { text-decoration-color: var(--gold); }
   box-shadow: 0 1px 4px rgba(31,46,74,.12);
   color-scheme: light;
 }
+.section-label::after { margin: 6px 0 0; }
