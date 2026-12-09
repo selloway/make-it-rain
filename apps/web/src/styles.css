@@ -1220,3 +1220,5 @@ details.ref h4 {
   .account { font-size: 12px; }
   .app-sub { font-size: 12px; white-space: nowrap; }
 }
+
+.page-desc { color: var(--muted); font-size: var(--fs-small); text-align: center; max-width: 520px; margin: 0 auto 16px; line-height: 1.5; }

@@ -152,6 +152,12 @@ export default function Compare({
       <p className="section-label" style={{ textAlign: 'center' }}>
         Trip Scout
       </p>
+      <p className="page-desc">
+        Comparing open trips? Drop screenshots of the ones you're eyeing and
+        Trip Scout prices each one — total pay, dollars per hour away, TFP
+        per day — ranked so the best money for your time rises to the top.
+        Nothing is saved unless you add it to your month.
+      </p>
       <div
         className="dropzone"
         onClick={() => fileRef.current?.click()}
