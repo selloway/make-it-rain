@@ -202,9 +202,10 @@ export default function Compare({
         <>
           <div className="field-row mt-24" style={{ alignItems: 'center' }}>
             <label className="field">
-              <span>Rank by</span>
+              <span style={{ fontWeight: 700, color: 'var(--ink)' }}>Rank by</span>
               <select
-                className="input"
+                className="input month-compact"
+                style={{ width: '100%', fontWeight: 600 }}
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortKey)}
               >
