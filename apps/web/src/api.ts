@@ -198,7 +198,7 @@ export interface AuthResult {
   recoveryCode?: string;
 }
 
-export interface AdminStats { users: number; trips: number; months: number; active_users: number }
+export interface AdminStats { users: number; trips: number; months: number; active_users: number; usernames?: string[] }
 export const api = {
   adminStats(): Promise<AdminStats> { return request<AdminStats>('/admin/stats'); },
   async signup(username: string, password: string): Promise<AuthResult> {

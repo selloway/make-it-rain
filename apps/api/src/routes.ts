@@ -594,7 +594,8 @@ export function createApiRouter(): Router {
                 (SELECT count(*) FROM months)::int AS months,
                 (SELECT count(DISTINCT m.user_id) FROM trips t JOIN months m ON m.id = t.month_id)::int AS active_users`,
       );
-      res.json(rows[0]);
+      const names = await pool.query('SELECT username, created_at FROM users ORDER BY created_at');
+      res.json({ ...rows[0], usernames: names.rows.map((r) => r.username) });
     }),
   );
 
