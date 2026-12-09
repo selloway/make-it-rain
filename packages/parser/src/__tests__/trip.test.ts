@@ -192,7 +192,7 @@ describe('Trip 40033 — Dec 16–17, 2026, DH leg (spec)', () => {
 
 describe('parseTripText errors', () => {
   it('throws a readable error when no trip range is found', () => {
-    expect(() => parseTripText('hello world')).toThrow(/no date\/time range/);
+    expect(() => parseTripText('hello world')).toThrow(/doesn.t look like a trip/);
   });
 
   it('parses with a prompt when the headline CR/TFP is unreadable', () => {
