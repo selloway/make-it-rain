@@ -1356,3 +1356,7 @@ a { text-decoration-color: var(--gold); }
 .hero { border-bottom: 1px solid var(--border); }
 .dropzone .dz-sub { margin: 0 auto; text-align: center; }
 .dropzone .dz-title { text-align: center; }
+
+.card-compact { padding: 16px 20px; }
+.card-compact .hero-top { margin-bottom: 6px; }
+.card-compact .hero-eyebrow::after { display: block; }

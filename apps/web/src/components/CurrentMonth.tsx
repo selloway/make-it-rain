@@ -446,7 +446,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
         </div>
       ) : null}
       {/* Pay month + settings — MTD totals live on the Dashboard */}
-      <div className="card">
+      <div className="card card-compact">
         <div className="hero-top">
           <p className="hero-eyebrow">Pay month</p>
           <input
