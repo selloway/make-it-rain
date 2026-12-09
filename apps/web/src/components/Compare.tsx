@@ -15,7 +15,7 @@ import { api, fmtCents, fmtDate, type MonthState, type Profile,
   detailsFromParsed,
 } from '../api';
 
-type SortKey = 'perAway' | 'total' | 'perDuty' | 'tfpPerDay';
+type SortKey = 'perAway' | 'total' | 'perDuty' | 'tfpPerDay' | 'totalTfp';
 
 interface Candidate {
   key: string;
@@ -128,7 +128,9 @@ export default function Compare({
           ? (c.perDuty ?? -1)
           : sort === 'tfpPerDay'
             ? (c.tfpPerDay ?? -1)
-            : c.perAway;
+            : sort === 'totalTfp'
+              ? c.trip.headlineTfp
+              : c.perAway;
     return [...candidates].sort((a, b) => value(b) - value(a));
   }, [candidates, sort]);
 
@@ -206,6 +208,7 @@ export default function Compare({
                 <option value="total">Total pay</option>
                 <option value="perDuty">Pay per duty hour</option>
                 <option value="tfpPerDay">TFP per day</option>
+                <option value="totalTfp">Total TFP</option>
               </select>
             </label>
             <button
