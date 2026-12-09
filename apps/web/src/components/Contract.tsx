@@ -5,7 +5,7 @@
  * the month when the form is empty. Shows only the rules that fired for
  * that trip, with the trip's own numbers — plus a "Not on this trip"
  * line. Worked examples, the pay scale, and sources live collapsed under
- * "Reference — kept short".
+ * "Reference".
  */
 import { useMemo, useState } from 'react';
 import { calculateTripPay, getPerDiemRate, PAY_SCALE } from '@make-it-rain/pay-engine';
@@ -203,7 +203,7 @@ function Reference({ open, onToggle }: { open: boolean; onToggle: () => void }) 
   return (
     <div>
       <button type="button" className="link-btn" onClick={onToggle} style={{ fontSize: 'var(--fs-body)', color: 'var(--ink-soft)' }}>
-        Reference — kept short {open ? '▾' : '▸'}
+        Reference {open ? '▾' : '▸'}
       </button>
       {open ? (
         <div className="ref-body">
