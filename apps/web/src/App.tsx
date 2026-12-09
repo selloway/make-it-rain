@@ -37,15 +37,17 @@ export default function App() {
   const [contractRate, setContractRate] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [adminStats, setAdminStats] = useState<AdminStats | null>(null);
+  const [adminError, setAdminError] = useState<string | null>(null);
   const contractKeyRef = useRef('');
 
   useEffect(() => {
     if (!username) return;
     let tries = 0;
     const load = () => {
-      api.adminStats().then(setAdminStats).catch(() => {
+      api.adminStats().then(setAdminStats).catch((e) => {
         tries += 1;
         if (tries < 3) setTimeout(load, 2000);
+        else setAdminError(e instanceof Error ? e.message : 'stats failed');
       });
     };
     load();
@@ -143,6 +145,8 @@ export default function App() {
             <span className="small muted">
               {adminStats.users} users · {adminStats.trips} trips
             </span>
+          ) : username.trim().toLowerCase() === 'selloway' && adminError ? (
+            <span className="small muted">stats: {adminError}</span>
           ) : null}
         </span>
       </header>
