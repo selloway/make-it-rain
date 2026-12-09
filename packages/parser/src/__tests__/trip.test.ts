@@ -113,7 +113,7 @@ describe('Trip 011397 — Nov 23–24, 2026, 2x, declined deadheads (spec)', () 
       expect(leg.pos).toBe('DH');
       expect(leg.blockMinutes).toBeNull();
     }
-    expect(parsed.warnings.join(' ')).toMatch(/premium base cannot be derived/);
+    expect(parsed.warnings.join(' ')).toMatch(/may be a little high/);
     expect(parsed.warnings.join(' ')).toMatch(/Trip Details page/);
   });
 
@@ -215,7 +215,7 @@ describe('Two screenshots, one trip — merge (Dec 8, 2026)', () => {
     expect(parsed.tafbMinutes).toBe(30 * 60 + 24);
     // The Crew Access premium-base warning is resolved by Trip Details.
     // No warnings remain on the merged parse.
-    expect(parsed.warnings.join(' ')).not.toMatch(/premium base cannot be derived/);
+    expect(parsed.warnings.join(' ')).not.toMatch(/may be a little high/);
     expect(parsed.warnings).toHaveLength(0);
     const result = calculateTripPay({ ...parsed, rate: RATE_NOV_2026 });
     expect(result.total).toBe(1004.5);
