@@ -130,9 +130,11 @@ export default function Compare({
             ? (c.tfpPerDay ?? -1)
             : sort === 'totalTfp'
               ? c.trip.headlineTfp
-              : sort === 'payPerDay' | 'tfpPerDuty'
+              : sort === 'payPerDay'
                 ? (c.trip.tripDays ? c.total / c.trip.tripDays : -1)
-              : c.perAway;
+                : sort === 'tfpPerDuty'
+                  ? (c.trip.dutyMinutes ? c.trip.headlineTfp / (c.trip.dutyMinutes / 60) : -1)
+                  : c.perAway;
     return [...candidates].sort((a, b) => value(b) - value(a));
   }, [candidates, sort]);
 
