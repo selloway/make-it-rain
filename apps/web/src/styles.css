@@ -1360,3 +1360,4 @@ a { text-decoration-color: var(--gold); }
 .card-compact { padding: 16px 20px; }
 .card-compact .hero-top { margin-bottom: 6px; }
 .card-compact .hero-eyebrow::after { display: block; }
+.hero .hero-eyebrow::after { display: block; }
