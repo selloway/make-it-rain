@@ -877,6 +877,13 @@ export default function CurrentMonth(props: CurrentMonthProps) {
             </div>
           ) : null}
 
+          <details
+            className="mt-8"
+            open={form.blockDelayMinutes > 0 || form.groundDelayMinutes > 0 || form.strandedMinutes > 0}
+          >
+            <summary className="small" style={{ cursor: 'pointer', fontWeight: 600 }}>
+              Delays
+            </summary>
           <div className="field-row mt-8">
             <div className="field">
               <label>Block delay (mins)</label>
@@ -912,6 +919,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
               <div className="hint">Use when stranded away from base (§21.N).</div>
             </div>
           </div>
+          </details>
 
           {priced ? (
             <div className="mt-16">
