@@ -268,6 +268,19 @@ export default function Compare({
                 {c.trip.layovers.length > 0 ? ` · Trip ${c.trip.tripNumber}` : ''}
                 {' · '}{sort === 'totalTfp' ? <strong style={{ color: 'var(--gold-dark)' }}>{c.trip.headlineTfp} TFP</strong> : `${c.trip.headlineTfp} TFP`}
               </p>
+              {c.trip.legs.length > 0 ? (
+                <details className="derivation">
+                  <summary>Legs</summary>
+                  <ul>
+                    {c.trip.legs.map((l, j) => (
+                      <li key={j}>
+                        {l.from}→{l.to} {l.depart}–{l.arrive}
+                        {l.pos && l.pos !== 'FB' ? ` (${l.pos})` : ''} · {/^\d+$/.test(l.flight) ? `AS ${Number(l.flight)}` : l.flight}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
               <div
                 style={{
                   display: 'grid',
