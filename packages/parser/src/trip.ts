@@ -934,7 +934,7 @@ export function parseTripTexts(texts: string[]): ParsedTrip {
     } catch {
       // Scrolled pieces: only the first has the header — join and parse once.
       const ordered = [...crewTexts].sort(
-        (a, b) => Number(/Trip\s+Pos/i.test(b)) - Number(/Trip\s+Pos/i.test(a)),
+        (a, b) => Number(/CR\s*\/\s*TFP|Layovers|\(\d+d\)/i.test(b)) - Number(/CR\s*\/\s*TFP|Layovers|\(\d+d\)/i.test(a)),
       );
       parsed = [parseTripText(ordered.join('\n'))];
     }
