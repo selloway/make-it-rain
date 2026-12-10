@@ -129,7 +129,7 @@ export default function History({
                       </span>
                     ) : null}
                   </span>
-                  <strong>{fmtCents(trip.totalCents)} {openTrip === trip.id ? '▾' : '›'}</strong>
+                  <strong style={{ whiteSpace: 'nowrap' }}>{fmtCents(trip.totalCents)} {openTrip === trip.id ? '▾' : '›'}</strong>
                 </div>
                 {openTrip === trip.id ? (
                   <div style={{ padding: '0 0 12px' }}>
