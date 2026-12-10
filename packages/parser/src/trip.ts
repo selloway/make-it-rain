@@ -940,10 +940,16 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
   ];
   const warnings: string[] = details.warnings.filter((w) => !/doesn't show premium/.test(w));
 
-  if (Math.abs(crew.headlineTfp - details.headlineTfp) > 0.05) {
-    warnings.push(
-      `Headline CR/TFP differs between screenshots (Crew Access ${crew.headlineTfp}, Trip Details ${details.headlineTfp}) — used the Trip Details figure. Check both.`,
-    );
+  // Crew Access headline includes guarantee (min pay) the Trip Details
+  // summary can garble — reconcile base/guarantee from it.
+  let mergedBase = details.baseTfp;
+  let mergedGuarantee = details.mprTopUpTfp;
+  let mergedHeadline = details.headlineTfp;
+  if (crew.headlineTfp > details.headlineTfp + 0.05) {
+    mergedHeadline = crew.headlineTfp;
+    mergedBase = roundTfp(crew.headlineTfp - details.sitTfp - details.boardingTfp);
+    const legCredits = roundTfp(details.legs.reduce((sum, l) => sum + (l.creditedTfp ?? 0), 0));
+    mergedGuarantee = roundTfp(Math.max(0, mergedBase - legCredits));
   }
 
   // Legs: Trip Details legs (printed credits) with per-leg Pos from
@@ -1019,6 +1025,10 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
 
   return {
     ...details,
+    headlineTfp: mergedHeadline,
+    baseTfp: mergedBase,
+    mprTopUpTfp: mergedGuarantee,
+    premiumBaseTfp: roundTfp(mergedBase - mergedGuarantee),
     tripDate: details.tripDate,
     premiumMultiplier,
     aPayTfp,
