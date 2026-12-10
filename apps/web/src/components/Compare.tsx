@@ -87,8 +87,9 @@ export default function Compare({
     if (list.length === 0) return;
     const newErrors: string[] = [];
     let next = [...candidates];
-    const queue = [...list];
+    let queue = [...list];
     for (let pass = 0; pass < 2; pass++) {
+    const retry: File[] = [];
     for (let i = 0; i < queue.length; i++) {
       setStatus(`Reading ${i + 1} of ${queue.length}…`);
       try {
@@ -130,13 +131,14 @@ export default function Compare({
           next = [...next, toCandidate(parsed, text)];
         }
       } catch (err) {
-        if (pass === 0) { queue.push(queue[i]); }
+        if (pass === 0) { retry.push(queue[i]); }
         else newErrors.push(
           `${queue[i].name}: ${err instanceof Error ? err.message : 'could not read this screenshot.'}`,
         );
       }
       setCandidates(next);
     }
+    queue = retry;
     }
     setErrors((prev) => [...prev, ...newErrors]);
     setStatus(null);
