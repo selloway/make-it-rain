@@ -268,6 +268,7 @@ export default function Compare({
                 {c.trip.layovers.length > 0 ? ` · Trip ${c.trip.tripNumber}` : ''}
                 {' · '}{sort === 'totalTfp' ? <strong style={{ color: 'var(--gold-dark)' }}>{c.trip.headlineTfp} TFP</strong> : `${c.trip.headlineTfp} TFP`}
               </p>
+              <button className="btn btn-ghost btn-small" onClick={() => void navigator.clipboard?.writeText(c.text ?? '')}>Copy details</button>
               {c.trip.legs.length > 0 ? (
                 <details className="derivation">
                   <summary>Legs</summary>
