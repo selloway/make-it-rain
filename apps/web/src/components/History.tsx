@@ -68,10 +68,9 @@ export default function History({
   }
 
   return (
-    <div className="card">
-      <p className="section-label">Saved months</p>
-      {months.map((m, mi) => (
-        <div key={m.id} style={mi > 0 ? { borderTop: '2px solid var(--gold)', marginTop: 6 } : undefined}>
+    <div>
+      {months.map((m) => (
+        <div key={m.id} className="card" style={{ marginBottom: 14 }}>
         <div
           className="trip-row"
           onClick={() => setExpanded(expanded === m.bidMonth ? null : m.bidMonth)}
