@@ -79,8 +79,10 @@ export default function History({
           <div>
             <div className="t-num">{bidMonthLabel(m.bidMonth)}</div>
             <div className="t-meta">
-              {m.tripCount} {m.tripCount === 1 ? 'trip' : 'trips'} · {m.tfpTotal} TFP · take-home{' '}
-              {fmtCents(Math.round((m.grossCents * m.netPct) / 100))}
+              {m.tripCount} {m.tripCount === 1 ? 'trip' : 'trips'} · {m.tfpTotal} TFP ·{' '}
+              <span style={{ whiteSpace: 'nowrap' }}>
+                take-home {fmtCents(Math.round((m.grossCents * m.netPct) / 100))}
+              </span>
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
