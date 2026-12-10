@@ -110,7 +110,7 @@ export default function Compare({
                   (c.text ?? '').includes(`${m[2]} - ${m[3]}`) || c.trip.legs.some((l) => l.from === m[2] && l.to === m[3]),
                 ).length,
               }))
-              .filter((x) => x.score >= 2)
+              .filter((x) => x.score >= 1)
               .sort((a, b) => b.score - a.score);
             const match = scored.length === 1 || (scored[0] && scored[0].score > (scored[1]?.score ?? 0)) ? scored[0]?.c : undefined;
             if (!match) throw new Error("Couldn't find the trip number — add the first piece of this trip too.");
