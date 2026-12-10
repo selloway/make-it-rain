@@ -755,14 +755,12 @@ function parseFormat2(text: string): ParsedTrip {
   if (mprTopUpTfp === 0) {
     // Per-duty-day guarantee: day subtotals (excluding trip total)
     // vs that day's leg credits.
-    const daySubs = allValues('Subtotal CR/TFP', false).filter((v) => v < subtotalTfp - 0.05);
     const days = [...new Set(legs.map((l) => l.dayKey))];
-    if (daySubs.length === days.length && days.length > 1) {
-      mprTopUpTfp = roundTfp(days.reduce((sum, day, i) => {
-        const credits = legs.filter((l) => l.dayKey === day).reduce((a, l) => a + (l.creditedTfp ?? 0), 0);
-        return sum + Math.max(0, daySubs[i] - credits);
-      }, 0));
-    }
+    mprTopUpTfp = roundTfp(days.reduce((sum, day) => {
+      const credits = legs.filter((l) => l.dayKey === day).reduce((a, l) => a + (l.creditedTfp ?? 0), 0);
+      return sum + Math.max(0, 4 - credits);
+    }, 0));
+    if (mprTopUpTfp > subtotalTfp) mprTopUpTfp = 0;
   }
   const premiumBaseTfp = roundTfp(baseTfp - mprTopUpTfp);
 
