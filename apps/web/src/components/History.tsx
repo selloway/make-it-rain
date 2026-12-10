@@ -125,7 +125,7 @@ export default function History({
                         {trip.details.legs.map((l, i) => (
                           <span key={i} style={{ display: 'block' }}>
                             {l.from}→{l.to} {l.depart}–{l.arrive}
-                            {l.pos && l.pos !== 'FB' ? ` (${l.pos})` : ''} · {l.flight}
+                            {l.pos && l.pos !== 'FB' ? ` (${l.pos})` : ''} · {/^\d+$/.test(l.flight) ? `AS ${Number(l.flight)}` : l.flight}
                           </span>
                         ))}
 
