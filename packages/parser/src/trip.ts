@@ -225,7 +225,7 @@ function parseFormat1(text: string): ParsedTrip {
     const garbledAll = [...headerText.matchAll(/([A-Za-z0-9.,]{2,5})\s+(?:block\s+time\s+)?\d{1,2}:\d{2}h/gi)];
     const garbled = garbledAll[garbledAll.length - 1];
     if (!bare && garbled) {
-      const repaired = garbled[1].replace(/B/g, '11').replace(/[lI|]/gi, '1').replace(/[Ss]/g, '5').replace(/[Oo]/g, '0').replace(',', '.');
+      const repaired = garbled[1].replace(/B/g, '1').replace(/[lI|]/gi, '1').replace(/[Ss]/g, '5').replace(/[Oo]/g, '0').replace(',', '.');
       const v = Number(repaired);
       if (Number.isFinite(v) && v > 0) headlineTfp = roundTfp(v >= 400 ? v / 100 : v >= 40 ? v / 10 : v);
     }
