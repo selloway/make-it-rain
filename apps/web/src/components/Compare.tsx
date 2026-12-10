@@ -103,12 +103,16 @@ export default function Compare({
           } catch {
             // Scrolled second piece with no header: attach to previous trip.
             const pieceLegs = [...text.matchAll(/AS\s*(\d+)[\s\S]{0,40}?([A-Z]{3})\s*-\s*([A-Z]{3})/g)];
-            const match = next.find(
-              (c) =>
-                pieceLegs.filter((m) =>
+            const scored = next
+              .map((c) => ({
+                c,
+                score: pieceLegs.filter((m) =>
                   c.trip.legs.some((l) => l.from === m[2] && l.to === m[3]),
-                ).length >= 2,
-            );
+                ).length,
+              }))
+              .filter((x) => x.score >= 2)
+              .sort((a, b) => b.score - a.score);
+            const match = scored.length === 1 || (scored[0] && scored[0].score > (scored[1]?.score ?? 0)) ? scored[0]?.c : undefined;
             if (!match) throw new Error("Couldn't find the trip number — add the first piece of this trip too.");
             parsed = parseTripTexts([match.text ?? '', text]);
             text = (match.text ?? '') + '\n---\n' + text;
