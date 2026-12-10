@@ -160,7 +160,7 @@ export default function Dashboard({
                 <span>
                   Trip {trip.tripNumber}
                   {trip.premiumMultiplier > 1 ? ` · ${trip.premiumMultiplier}x` : ''}
-                  <span className="small muted"> · {fmtDate(trip.tripDate)}</span>
+                  <span className="small muted"> · {fmtDate(trip.tripDate)} · {trip.tfp} TFP</span>
                 </span>
                 <strong>{fmtCents(trip.totalCents)}</strong>
               </div>
