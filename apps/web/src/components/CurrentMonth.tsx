@@ -273,8 +273,8 @@ export default function CurrentMonth(props: CurrentMonthProps) {
   }, [month]);
 
   function pickFiles(list: FileList | File[] | null) {
-    setParsed(null);
-    setForm(null);
+    // Keep the current trip on screen until a new read succeeds —
+    // a failed screenshot shouldn't wipe it.
     setOcrError(null);
     setSavedNote(null);
     if (!list) {
