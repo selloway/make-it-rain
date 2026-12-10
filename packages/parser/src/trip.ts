@@ -502,6 +502,11 @@ function parseFormat1(text: string): ParsedTrip {
     premiumMultiplier,
     premiumBaseTfp,
     aPayTfp,
+    intlTfp: roundTfp(
+      legs
+        .filter((l) => !l.isDeadhead && (INTL_STATIONS.has(l.from) || INTL_STATIONS.has(l.to)))
+        .reduce((sum, l) => sum + (l.blockMinutes ?? 0) / 60, 0),
+    ),
     groundDelayMinutes,
     dutyMinutes,
     tripDays,
@@ -511,6 +516,10 @@ function parseFormat1(text: string): ParsedTrip {
     warnings,
   });
 }
+
+const INTL_STATIONS = new Set([
+  'BZE','YVR','YYJ','YYC','YEG','CUN','PVR','SJD','GDL','MEX','LIR','SJO','GUA','SAL','MGA','PTY','NAS','PUJ','SDQ','MBJ','KIN','GCM','AUA','CUR','SXM','ANU','BGI','POS','GEO','NRT','HND','ICN','PEK','PVG','HKG','TPE','SYD','MEL','BNE','AKL','PPT','NAN','KEF','DUB','LHR','CDG','FRA','AMS','MAD','BCN','FCO','ZRH',
+]);
 
 /**
  * Parse one format-1 block into a leg plus its absolute times (used for
