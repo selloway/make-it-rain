@@ -723,17 +723,6 @@ function parseFormat2(text: string): ParsedTrip {
   const sitTfp = pickTripValue('Sit Pay', false) ?? 0;
   const boardingTfp = pickTripValue('Boarding Pay', true) ?? 0;
   let headlineTfp = pickTripValue('Total CR/TFP', true);
-  // OCR can drop decimals (11.1 -> 14); prefer the pair that reconciles.
-  outer: for (const sub of allValues('Subtotal CR/TFP', true)) {
-    for (const head of allValues('Total CR/TFP', true)) {
-      if (Math.abs(sub + sitTfp + boardingTfp - head) <= 0.05 && sub > 0) {
-        subtotalTfp = Math.max(subtotalTfp ?? 0, sub) === sub ? sub : subtotalTfp;
-        if (Math.abs((subtotalTfp ?? 0) + sitTfp + boardingTfp - head) > 0.05) subtotalTfp = sub;
-        headlineTfp = head;
-        break outer;
-      }
-    }
-  }
 
   if (subtotalTfp !== null && headlineTfp !== null && Math.abs(subtotalTfp + sitTfp + boardingTfp - headlineTfp) > 0.05) {
     headlineTfp = roundTfp(subtotalTfp + sitTfp + boardingTfp);
