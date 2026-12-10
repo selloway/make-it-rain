@@ -102,8 +102,7 @@ export default function Compare({
             const firstLeg = text.match(/AS\s*(\d+)[\s\S]{0,40}?([A-Z]{3})\s*-\s*([A-Z]{3})/);
             const match = firstLeg
               ? next.find((c) => {
-                  const last = c.trip.legs[c.trip.legs.length - 1];
-                  return last && last.to === firstLeg[2];
+                  return c.trip.legs.some((l) => l.flight === `AS ${firstLeg[1]}` && l.from === firstLeg[2]);
                 })
               : undefined;
             if (!match) throw new Error("Couldn't find the trip number — add the first piece of this trip too.");
