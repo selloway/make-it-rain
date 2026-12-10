@@ -119,7 +119,7 @@ export default function Dashboard({
             <div className="small muted">Avg per trip</div>
             <strong>
               {month.trips.length > 0
-                ? fmtCents(Math.round(t.grossCents / month.trips.length))
+                ? fmtCents(Math.round(month.trips.reduce((sum, tr) => sum + tr.totalCents, 0) / month.trips.length))
                 : '—'}
             </strong>
           </div>
