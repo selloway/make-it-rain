@@ -123,7 +123,7 @@ export default function History({
                     {trip.details && trip.details.legs.length > 0 ? (
                       <span className="small muted" style={{ display: 'block', marginTop: 2 }}>
                         {trip.details.legs.map((l, i) => (
-                          <span key={i} style={{ display: 'block', ...(i > 0 && ((Number(l.depart.slice(0,2))*60+Number(l.depart.slice(3,5))) - (Number(trip.details.legs[i-1].arrive.slice(0,2))*60+Number(trip.details.legs[i-1].arrive.slice(3,5))) + 1440) % 1440 > 360 ? { borderTop: '1px dashed var(--border)', paddingTop: 4, marginTop: 4 } : {}) }}>
+                          <span key={i} style={{ display: 'block', ...(i > 0 && ((Number(l.depart.slice(0,2))*60+Number(l.depart.slice(3,5))) - (Number(trip.details!.legs[i-1].arrive.slice(0,2))*60+Number(trip.details!.legs[i-1].arrive.slice(3,5))) + 1440) % 1440 > 360 ? { borderTop: '1px dashed var(--border)', paddingTop: 4, marginTop: 4 } : {}) }}>
                             {l.from}→{l.to} {l.depart}–{l.arrive}
                             {l.pos && l.pos !== 'FB' ? ` (${l.pos})` : ''} · {/^\d+$/.test(l.flight) ? `AS ${Number(l.flight)}` : l.flight}
                           </span>
