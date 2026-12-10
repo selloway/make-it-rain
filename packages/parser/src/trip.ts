@@ -181,7 +181,7 @@ function parseFormat1(text: string): ParsedTrip {
         // "Trip" label garbled by OCR: CR/TFP plus a bare trip number.
         (/CR\s*\/\s*TFP/i.test(blockText(i)) && /\b\d{5}\b/.test(blockText(i))),
     );
-  let headerIdx = tripHeaders.find((i) => /CR\s*\/\s*TFP/i.test(blockText(i)));
+  let headerIdx = tripHeaders[tripHeaders.length - 1];
   if (headerIdx === undefined) headerIdx = tripHeaders[0] ?? 0;
 
   const header = ranges[headerIdx].match;
