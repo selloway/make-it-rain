@@ -99,7 +99,17 @@ export default function Compare({
             parsed = parseTripText(await readFile(list[i], undefined, false));
           } catch {
             // Scrolled second piece with no header: attach to previous trip.
-            throw new Error("Couldn't find the trip number — add the first piece of this trip too.");
+            const firstLeg = text.match(/AS\s*(\d+)\D{0,30}?([A-Z]{3})\s*-\s*([A-Z]{3})/);
+            const match = firstLeg
+              ? next.find((c) => {
+                  const last = c.trip.legs[c.trip.legs.length - 1];
+                  return last && last.to === firstLeg[2];
+                })
+              : undefined;
+            if (!match) throw new Error("Couldn't find the trip number — add the first piece of this trip too.");
+            parsed = parseTripTexts([match.text ?? '', text]);
+            text = (match.text ?? '') + '\n---\n' + text;
+            next = next.filter((c) => c !== match);
           }
         }
         const key = `${parsed.tripNumber}-${parsed.tripDate}`;
