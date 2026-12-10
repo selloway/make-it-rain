@@ -122,9 +122,12 @@ export default function History({
                     <span className="small muted"> · {fmtDate(trip.tripDate)}{trip.details && trip.details.layovers.length > 0 ? ` · ${trip.details.layovers.join(', ')}` : ''}</span>
                     {trip.details && trip.details.legs.length > 0 ? (
                       <span className="small muted" style={{ display: 'block', marginTop: 2 }}>
-                        {trip.details.legs
-                          .map((l) => `${l.flight} ${l.from}→${l.to} ${l.depart}–${l.arrive}${l.pos && l.pos !== 'FB' ? ` (${l.pos})` : ''}`)
-                          .join(' · ')}
+                        {trip.details.legs.map((l, i) => (
+                          <span key={i} style={{ display: 'block' }}>
+                            {l.from}→{l.to} {l.depart}–{l.arrive}
+                            {l.pos && l.pos !== 'FB' ? ` (${l.pos})` : ''} · {l.flight}
+                          </span>
+                        ))}
 
                       </span>
                     ) : null}
