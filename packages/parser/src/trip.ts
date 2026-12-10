@@ -173,7 +173,7 @@ function parseFormat1(text: string): ParsedTrip {
     .map((_, i) => i)
     .filter(
       (i) =>
-        /Trip[^0-9]{0,40}?\d{4,6}/.test(blockText(i)) ||
+        /Trip(?!\s*Pool)[^0-9]{0,40}?\d{4,6}/.test(blockText(i)) ||
         // "Trip" label garbled by OCR: CR/TFP plus a bare trip number.
         (/CR\s*\/\s*TFP/i.test(blockText(i)) && /\b\d{5}\b/.test(blockText(i))),
     );
@@ -202,7 +202,7 @@ function parseFormat1(text: string): ParsedTrip {
   const headerText = text.slice(ranges[headerIdx].index, headerEnd);
 
   const tripMatch =
-    headerText.match(/Trip[^0-9]{0,40}?(\d{4,6})/) ??
+    headerText.match(/Trip(?!\s*Pool)[^0-9]{0,40}?(\d{4,6})/) ??
     // "Trip" label garbled: a bare 5-digit number in the header block
     // that isn't part of a time or date.
     headerText.match(/(?<![\d:])(\d{5})(?![\d:])/);
