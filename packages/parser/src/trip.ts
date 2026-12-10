@@ -46,7 +46,11 @@ const TIME_RANGE_RE = new RegExp(
   'g',
 );
 
-export function parseTripText(text: string): ParsedTrip {
+export function parseTripText(rawText: string): ParsedTrip {
+  const text = rawText
+    .split('\n')
+    .filter((l) => !/Trip Pool|activities\)/i.test(l))
+    .join('\n');
   // Privacy: never parse names. The roster's "Crews on trip" section is
   // names only — drop it (and anything after it) before parsing.
   const cutAt = text.search(/crews on trip/i);
