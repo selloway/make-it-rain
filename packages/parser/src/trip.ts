@@ -215,6 +215,7 @@ function parseFormat1(text: string): ParsedTrip {
 
   const headlineMatch = headerText.match(/CR\s*\/\s*TFP\s*([0-9OolI$Ss,]+\.?[0-9OolI$Ss]*)/i);
   let headlineTfp = headlineMatch ? cleanNumber(headlineMatch[1]) : null;
+  if (headlineTfp !== null && headlineTfp >= 40) headlineTfp = headlineTfp / 10;
   if (headlineTfp === null) {
     // CR/TFP label lost to OCR (small gray text): the value still sits
     // just before the FAR block time. Recover it, but flag it — a
