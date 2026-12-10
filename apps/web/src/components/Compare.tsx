@@ -99,22 +99,7 @@ export default function Compare({
             parsed = parseTripText(await readFile(list[i], undefined, false));
           } catch {
             // Scrolled second piece with no header: attach to previous trip.
-            if (next.length === 0) throw new Error("Couldn't find the trip number — add the first piece of this trip too.");
-            // Attach to the trip whose legs this piece continues:
-            // shared flight/station/date tokens, best score wins.
-            const tokens = new Set((text.match(/\b[A-Z]{3}\b|AS\s*\d+/g) ?? []));
-            let best = next[next.length - 1];
-            let bestScore = -1;
-            for (const c of next) {
-              const score = c.trip.legs.reduce(
-                (n, l) => n + (tokens.has(l.from) ? 1 : 0) + (tokens.has(l.to) ? 1 : 0),
-                0,
-              );
-              if (score > bestScore) { bestScore = score; best = c; }
-            }
-            parsed = parseTripTexts([best.text ?? '', text]);
-            text = (best.text ?? '') + '\n---\n' + text;
-            next = next.filter((c) => c !== best);
+            throw new Error("Couldn't find the trip number — add the first piece of this trip too.");
           }
         }
         const key = `${parsed.tripNumber}-${parsed.tripDate}`;
