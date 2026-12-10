@@ -247,8 +247,8 @@ function parseFormat1(text: string): ParsedTrip {
       // Small green flag OCRs without its dot, trailing the layover
       // durations line: "17:39h 12:59h 15" = 1.5x.
       (() => {
-        const m = line.match(/\d{1,2}:\d{2}h(?:\s+\d{1,2}:\d{2}h)*\s+(15|25)\s*$/);
-        return m ? [m[0], m[1] === '15' ? '1.5' : '2.5'] : null;
+        const m = line.match(/\d{1,2}:\d{2}h(?:\s+\d{1,2}:\d{2}h)*\s+(15|25|2|3|4)\s*$/);
+        return m ? [m[0], m[1] === '15' ? '1.5' : m[1] === '25' ? '2.5' : m[1] === '4' ? '2' : m[1]] : null;
       })();
     if (flag) {
       premiumMultiplier = Number(flag[1]) as 1.5 | 2 | 2.5 | 3;
