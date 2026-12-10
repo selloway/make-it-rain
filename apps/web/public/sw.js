@@ -7,7 +7,7 @@
  * content-hashed build assets, which are immutable. /api is never
  * cached — pay data must never be served stale.
  */
-const CACHE = 'make-it-rain-v4';
+const CACHE = 'make-it-rain-v5';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
