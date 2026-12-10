@@ -648,7 +648,7 @@ function parseFormat2(text: string): ParsedTrip {
     // CR/TFP pair is the trailing "X / Y".
     const pairMatch = line.match(/([\d.,]+)\s*\/\s*([\d.,]+)/);
     if (!pairMatch) continue;
-    let creditedTfp = cleanNumber(pairMatch[2]); if (creditedTfp !== null && creditedTfp >= 40) creditedTfp = creditedTfp / 10;
+    let creditedTfp = cleanNumber(pairMatch[2]); if (creditedTfp !== null && creditedTfp >= 20) creditedTfp = creditedTfp / 10;
     if (creditedTfp === null) continue;
     // Block is the first H:MM token after the end time; "-" means none.
     let blockMinutes: number | null = null;
