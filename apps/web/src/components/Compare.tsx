@@ -87,16 +87,18 @@ export default function Compare({
     if (list.length === 0) return;
     const newErrors: string[] = [];
     let next = [...candidates];
-    for (let i = 0; i < list.length; i++) {
-      setStatus(`Reading ${i + 1} of ${list.length}…`);
+    const queue = [...list];
+    for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < queue.length; i++) {
+      setStatus(`Reading ${i + 1} of ${queue.length}…`);
       try {
         let parsed: ParsedTrip;
-        let text = await readFile(list[i]);
+        let text = await readFile(queue[i]);
         try {
           parsed = parseTripText(text);
         } catch {
           try {
-            parsed = parseTripText(await readFile(list[i], undefined, false));
+            parsed = parseTripText(await readFile(queue[i], undefined, false));
           } catch {
             // Scrolled second piece with no header: attach to previous trip.
             const pieceLegs = [...text.matchAll(/AS\s*(\d+)[\s\S]{0,40}?([A-Z]{3})\s*-\s*([A-Z]{3})/g)];
@@ -128,11 +130,13 @@ export default function Compare({
           next = [...next, toCandidate(parsed, text)];
         }
       } catch (err) {
-        newErrors.push(
-          `${list[i].name}: ${err instanceof Error ? err.message : 'could not read this screenshot.'}`,
+        if (pass === 0) { queue.push(queue[i]); }
+        else newErrors.push(
+          `${queue[i].name}: ${err instanceof Error ? err.message : 'could not read this screenshot.'}`,
         );
       }
       setCandidates(next);
+    }
     }
     setErrors((prev) => [...prev, ...newErrors]);
     setStatus(null);
