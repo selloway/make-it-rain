@@ -9,7 +9,7 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import { calculateTripPay, getStepRate, stepForDate } from '@make-it-rain/pay-engine';
-import { mergeParsedTrips, parseTripText, type ParsedTrip } from '@make-it-rain/parser';
+import { mergeParsedTrips, parseTripText, parseTripTexts, type ParsedTrip } from '@make-it-rain/parser';
 import { readFile } from '../ocr';
 import { api, fmtCents, fmtDate, type MonthState, type Profile,
   detailsFromParsed,
@@ -26,6 +26,7 @@ interface Candidate {
   perDuty: number | null;
   tfpPerDay: number | null;
   added: string | null;
+  text?: string;
 }
 
 function fmtHours(minutes: number): string {
@@ -63,7 +64,7 @@ export default function Compare({
         )
       : 0);
 
-  function toCandidate(trip: ParsedTrip): Candidate {
+  function toCandidate(trip: ParsedTrip, text?: string): Candidate {
     const rate = rateFor(trip.tripDate);
     const total = rate > 0 ? calculateTripPay({ ...trip, rate }).total : 0;
     return {
@@ -77,6 +78,7 @@ export default function Compare({
       tfpPerDay:
         trip.tripDays && trip.tripDays > 0 ? trip.headlineTfp / trip.tripDays : null,
       added: null,
+      text,
     };
   }
 
@@ -89,10 +91,19 @@ export default function Compare({
       setStatus(`Reading ${i + 1} of ${list.length}…`);
       try {
         let parsed: ParsedTrip;
+        const text = await readFile(list[i]);
         try {
-          parsed = parseTripText(await readFile(list[i]));
+          parsed = parseTripText(text);
         } catch {
-          parsed = parseTripText(await readFile(list[i], undefined, false));
+          try {
+            parsed = parseTripText(await readFile(list[i], undefined, false));
+          } catch {
+            // Scrolled second piece with no header: attach to previous trip.
+            const prev = next[next.length - 1];
+            if (!prev) throw new Error("Couldn't find the trip number — add the first piece of this trip too.");
+            parsed = parseTripTexts([prev.text ?? '', text]);
+            next = next.slice(0, -1);
+          }
         }
         const key = `${parsed.tripNumber}-${parsed.tripDate}`;
         const existing = next.find((c) => c.key === key);
@@ -107,7 +118,7 @@ export default function Compare({
             }
           }
         } else {
-          next = [...next, toCandidate(parsed)];
+          next = [...next, toCandidate(parsed, text)];
         }
       } catch (err) {
         newErrors.push(
