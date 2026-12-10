@@ -751,7 +751,19 @@ function parseFormat2(text: string): ParsedTrip {
   // exactly by the DPM top-up (e.g. 011397 day 1: subtotal 4.0, leg
   // credit 1.8 → top-up 2.2). Premium never prices it (§21.U).
   const legCreditSum = roundTfp(legs.reduce((s, l) => s + (l.creditedTfp ?? 0), 0));
-  const mprTopUpTfp = roundTfp(Math.max(0, subtotalTfp - legCreditSum));
+  let mprTopUpTfp = roundTfp(Math.max(0, subtotalTfp - legCreditSum));
+  if (mprTopUpTfp === 0) {
+    // Per-duty-day guarantee: day subtotals (excluding trip total)
+    // vs that day's leg credits.
+    const daySubs = allValues('Subtotal CR/TFP', false).filter((v) => v < subtotalTfp - 0.05);
+    const days = [...new Set(legs.map((l) => l.dayKey))];
+    if (daySubs.length === days.length && days.length > 1) {
+      mprTopUpTfp = roundTfp(days.reduce((sum, day, i) => {
+        const credits = legs.filter((l) => l.dayKey === day).reduce((a, l) => a + (l.creditedTfp ?? 0), 0);
+        return sum + Math.max(0, daySubs[i] - credits);
+      }, 0));
+    }
+  }
   const premiumBaseTfp = roundTfp(baseTfp - mprTopUpTfp);
 
   const boardings = legs.filter((l) => !l.isDeadhead).length;
@@ -949,7 +961,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
     mergedHeadline = crew.headlineTfp;
     mergedBase = roundTfp(crew.headlineTfp - details.sitTfp - details.boardingTfp);
     const legCredits = roundTfp(details.legs.reduce((sum, l) => sum + (l.creditedTfp ?? 0), 0));
-    mergedGuarantee = roundTfp(Math.max(0, mergedBase - legCredits));
+    mergedGuarantee = roundTfp(Math.max(mergedGuarantee, mergedBase - legCredits, 0));
   }
 
   // Legs: Trip Details legs (printed credits) with per-leg Pos from
