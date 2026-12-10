@@ -77,6 +77,7 @@ interface TripParts {
   tafbMinutes: number;
   baseTfp: number;
   mprTopUpTfp: number;
+  intlTfp?: number;
   premiumMultiplier: 1 | 1.5 | 2 | 2.5 | 3;
   /**
    * Explicit premium base, when derivable. `undefined` means "not
