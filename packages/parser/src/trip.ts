@@ -215,7 +215,7 @@ function parseFormat1(text: string): ParsedTrip {
 
   const headlineMatch = headerText.match(/CR\s*\/\s*TFP\s*([0-9OolI$Ss,]+\.?[0-9OolI$Ss]*)/i);
   let headlineTfp = headlineMatch ? cleanNumber(headlineMatch[1]) : null;
-  if (headlineTfp !== null && headlineTfp >= 40) headlineTfp = headlineTfp / 10;
+  if (headlineTfp !== null && headlineTfp > 60) headlineTfp = headlineTfp / 10;
   if (headlineTfp === null || headlineTfp < 2) {
     // CR/TFP label lost to OCR (small gray text): the value still sits
     // just before the FAR block time. Recover it, but flag it — a
@@ -351,6 +351,13 @@ function parseFormat1(text: string): ParsedTrip {
     dutyLegs.push(parsed);
   }
   flushDuty();
+  // Overlapping pieces repeat legs — dedupe identical ones.
+  const seenLegs = new Set<string>();
+  for (let i = legs.length - 1; i >= 0; i--) {
+    const k = `${legs[i].flight}|${legs[i].depart}|${legs[i].arrive}`;
+    if (seenLegs.has(k)) legs.splice(i, 1);
+    else seenLegs.add(k);
+  }
   // Fill stations OCR dropped: a leg departs where the previous arrived,
   // and the trip ends at base.
   legs.forEach((l, i) => {
