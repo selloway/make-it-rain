@@ -943,7 +943,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
   // Crew Access headline includes guarantee (min pay) the Trip Details
   // summary can garble — reconcile base/guarantee from it.
   let mergedBase = details.baseTfp;
-  let mergedGuarantee = details.mprTopUpTfp;
+  let mergedGuarantee = details.mprTopUpTfp ?? 0;
   let mergedHeadline = details.headlineTfp;
   if (crew.headlineTfp > details.headlineTfp + 0.05) {
     mergedHeadline = crew.headlineTfp;
