@@ -91,7 +91,7 @@ export default function Compare({
       setStatus(`Reading ${i + 1} of ${list.length}…`);
       try {
         let parsed: ParsedTrip;
-        const text = await readFile(list[i]);
+        let text = await readFile(list[i]);
         try {
           parsed = parseTripText(text);
         } catch {
@@ -113,6 +113,7 @@ export default function Compare({
               if (score > bestScore) { bestScore = score; best = c; }
             }
             parsed = parseTripTexts([best.text ?? '', text]);
+            text = (best.text ?? '') + '\n---\n' + text;
             next = next.filter((c) => c !== best);
           }
         }
