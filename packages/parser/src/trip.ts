@@ -351,6 +351,13 @@ function parseFormat1(text: string): ParsedTrip {
     dutyLegs.push(parsed);
   }
   flushDuty();
+  // Fill stations OCR dropped: a leg departs where the previous arrived,
+  // and the trip ends at base.
+  legs.forEach((l, i) => {
+    if (!l.from && i > 0) l.from = legs[i - 1].to;
+    if (!l.to && i === legs.length - 1 && legs[0]?.from) l.to = legs[0].from;
+    if (!l.to && i + 1 < legs.length) l.to = legs[i + 1].from;
+  });
 
   // Duty time: report (header/layover-end) to last arrival each period.
   let dutyMinutes: number | null = null;
