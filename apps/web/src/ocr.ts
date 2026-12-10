@@ -32,6 +32,15 @@ async function readImageBlob(blob: Blob, onProgress?: OcrProgress, upscaleImage 
       ),
     ]);
     let text = data.text ?? '';
+    // Trip Details pages are tiny type in a small document — if the
+    // full read missed the table, crop the document band and retry.
+    if (/Operates:/i.test(text) && !/Duty Summary/i.test(text)) {
+      const cropped = await cropBand(blob);
+      if (cropped) {
+        const { data: cropData } = await worker.recognize(cropped);
+        if ((cropData.text ?? '').length > text.length) text = cropData.text;
+      }
+    }
     // ETD badges are white text on a bright green pill — full-page OCR
     // skips them. Find the green pills, crop and read each one, and
     // append the values for the parser to assign to legs in order.
@@ -50,6 +59,21 @@ async function readImageBlob(blob: Blob, onProgress?: OcrProgress, upscaleImage 
   } finally {
     await worker.terminate();
   }
+}
+
+async function cropBand(blob: Blob): Promise<Blob | null> {
+  try {
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width * 2;
+    canvas.height = Math.round(bitmap.height * 0.26) * 2;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, bitmap.height * 0.06, bitmap.width, bitmap.height * 0.26, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  } catch { return null; }
 }
 
 /**
