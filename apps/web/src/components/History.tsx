@@ -70,8 +70,8 @@ export default function History({
   return (
     <div className="card">
       <p className="section-label">Saved months</p>
-      {months.map((m) => (
-        <div key={m.id}>
+      {months.map((m, mi) => (
+        <div key={m.id} style={mi > 0 ? { borderTop: '2px solid var(--gold)', marginTop: 6 } : undefined}>
         <div
           className="trip-row"
           onClick={() => setExpanded(expanded === m.bidMonth ? null : m.bidMonth)}
@@ -98,7 +98,7 @@ export default function History({
           </div>
         </div>
         {expanded === m.bidMonth ? (
-          <div style={{ padding: '4px 0 14px', borderTop: '2px solid var(--gold)', marginTop: 10 }}>
+          <div style={{ padding: '4px 0 14px', borderTop: '3px solid var(--ink-soft)', marginTop: 10 }}>
             {(fullMonths.find((f) => f.bidMonth === m.bidMonth)?.trips ?? [])
               .slice()
               .sort((a, b) => a.tripDate.localeCompare(b.tripDate))
