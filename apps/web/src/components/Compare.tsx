@@ -261,7 +261,7 @@ export default function Compare({
             <div className="card mt-16" key={c.key}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
                 <strong style={{ fontSize: 19 }}>
-                  #{i + 1} · {c.trip.layovers.length > 0 ? c.trip.layovers.join(' · ') : `Trip ${c.trip.tripNumber}`}
+                  #{i + 1} · {c.trip.layovers.length > 0 ? [...new Set(c.trip.layovers)].join(' · ') : `Trip ${c.trip.tripNumber}`}
                   {c.trip.premiumMultiplier && c.trip.premiumMultiplier > 1
                     ? ` · ${c.trip.premiumMultiplier}x`
                     : ''}
