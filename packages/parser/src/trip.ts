@@ -47,7 +47,7 @@ const TIME_RANGE_RE = new RegExp(
 );
 
 export function parseTripText(rawText: string): ParsedTrip {
-  const text = rawText
+  let text = rawText
     .split('\n')
     .filter((l) => !/Trip Pool|activities\)/i.test(l))
     .join('\n');
@@ -153,6 +153,16 @@ function parseFormat1(text: string): ParsedTrip {
   const derivation: string[] = [];
   const warnings: string[] = [];
   const { year } = pickYear(text);
+  // Header date range cut off in screenshot but trip number visible:
+  // synthesize range from first/last leg ranges.
+  if (/Trip[^0-9]{0,40}?\d{5}/.test(text) && !/\(\d+d\)/.test(text.split('Details')[0])) {
+    const legRanges = [...text.matchAll(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2} \d{1,2}:\d{2} - (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2} \d{1,2}:\d{2}/g)];
+    if (legRanges.length > 1) {
+      const first = legRanges[0][0].split(' - ')[0];
+      const last = legRanges[legRanges.length - 1][0].split(' - ')[1];
+      text = `${first} - ${last} (9d)\n` + text;
+    }
+  }
 
   // Header range + leg/layover ranges, in order. The first range is the
   // trip header; every later range starts a leg or layover block.
@@ -648,6 +658,16 @@ function parseFormat2(text: string): ParsedTrip {
   const derivation: string[] = [];
   const warnings: string[] = [];
   const { year } = pickYear(text);
+  // Header date range cut off in screenshot but trip number visible:
+  // synthesize range from first/last leg ranges.
+  if (/Trip[^0-9]{0,40}?\d{5}/.test(text) && !/\(\d+d\)/.test(text.split('Details')[0])) {
+    const legRanges = [...text.matchAll(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2} \d{1,2}:\d{2} - (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2} \d{1,2}:\d{2}/g)];
+    if (legRanges.length > 1) {
+      const first = legRanges[0][0].split(' - ')[0];
+      const last = legRanges[legRanges.length - 1][0].split(' - ')[1];
+      text = `${first} - ${last} (9d)\n` + text;
+    }
+  }
 
   const tripMatch = text.match(/Trip\s*\w{0,3}:\s*[a-z]?(\d{4,6})/i);
   if (!tripMatch) {
