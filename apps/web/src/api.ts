@@ -216,6 +216,9 @@ export interface AuthResult {
 export interface AdminStats { users: number; trips: number; months: number; active_users: number; usernames?: string[] }
 export const api = {
   adminStats(): Promise<AdminStats> { return request<AdminStats>('/admin/stats'); },
+  removeUser(username: string): Promise<{ removed: string }> {
+    return request<{ removed: string }>(`/admin/users/${encodeURIComponent(username)}`, { method: 'DELETE' });
+  },
   async signup(username: string, password: string): Promise<AuthResult> {
     const out = await request<AuthResult>('/auth/signup', {
       method: 'POST',

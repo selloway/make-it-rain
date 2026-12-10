@@ -599,6 +599,19 @@ export function createApiRouter(): Router {
     }),
   );
 
+  router.delete(
+    '/admin/users/:username',
+    requireAuth,
+    wrap(async (req, res) => {
+      if (req.user!.username.trim().toLowerCase() !== 'selloway') throw new ApiError(403, 'Admin only.');
+      const target = String(req.params.username).trim().toLowerCase();
+      if (target === 'selloway') throw new ApiError(400, 'Cannot remove yourself.');
+      const { rowCount } = await pool.query('DELETE FROM users WHERE lower(username) = $1', [target]);
+      if (!rowCount) throw new ApiError(404, 'No such user.');
+      res.json({ removed: target });
+    }),
+  );
+
   // ------------------------------------------------------------ state
   router.get(
     '/state',

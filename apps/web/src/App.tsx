@@ -144,6 +144,19 @@ export default function App() {
           {adminStats ? (
             <span className="small muted">
               {adminStats.users} users · {adminStats.trips} trips
+              {(adminStats.usernames ?? []).filter((u) => u.toLowerCase() !== 'selloway').map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm(`Remove ${u} and all their trips?`)) {
+                      void api.removeUser(u).then(() => api.adminStats().then(setAdminStats));
+                    }
+                  }}
+                >
+                  Remove {u}
+                </button>
+              ))}
             </span>
           ) : username.trim().toLowerCase() === 'selloway' && adminError ? (
             <span className="small muted">stats: {adminError}</span>
