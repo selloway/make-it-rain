@@ -273,7 +273,7 @@ export default function Compare({
                   <summary>Legs</summary>
                   <ul>
                     {c.trip.legs.map((l, j) => (
-                      <li key={j}>
+                      <li key={j} style={j > 0 && ((Number(l.depart.slice(0,2))*60+Number(l.depart.slice(3,5))) - (Number(c.trip.legs[j-1].arrive.slice(0,2))*60+Number(c.trip.legs[j-1].arrive.slice(3,5))) + 1440) % 1440 > 360 ? { borderTop: '1px dashed var(--border)', paddingTop: 4, marginTop: 4 } : undefined}>
                         {l.from}→{l.to} {l.depart}–{l.arrive}
                         {l.pos && l.pos !== 'FB' ? ` (${l.pos})` : ''} · {/^\d+$/.test(l.flight) ? `AS ${Number(l.flight)}` : l.flight}
                       </li>
