@@ -1373,3 +1373,4 @@ select.input.rank-select { background: #fff; border: 1px solid var(--border); bo
 .field-row .field label { min-height: 2.6em; }
 .trip-row { padding: 14px 0; }
 .t-meta { margin-top: 3px; line-height: 1.45; }
+.trip-row { padding: 10px 0 8px; }
