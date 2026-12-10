@@ -103,7 +103,7 @@ export default function Compare({
             const match = next.find(
               (c) =>
                 pieceLegs.filter((m) =>
-                  c.trip.legs.some((l) => l.flight === `AS ${m[1]}` && l.from === m[2] && l.to === m[3]),
+                  c.trip.legs.some((l) => l.from === m[2] && l.to === m[3]),
                 ).length >= 2,
             );
             if (!match) throw new Error("Couldn't find the trip number — add the first piece of this trip too.");
