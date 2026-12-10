@@ -220,9 +220,9 @@ function parseFormat1(text: string): ParsedTrip {
     // CR/TFP label lost to OCR (small gray text): the value still sits
     // just before the FAR block time. Recover it, but flag it — a
     // misread digit here is silent money.
-    const bare = headerText.match(/(\d{1,2}\.\d)\s+(?:FAR\s+block\s+time\s+)?\d{1,2}:\d{2}\s*h?/i);
+    const bare = headerText.match(/(\d{1,2}\.\d|\d{3})\s+(?:FAR\s+block\s+time\s+)?\d{1,2}:\d{2}\s*h?/i);
     if (bare) {
-      headlineTfp = Number(bare[1]);
+      headlineTfp = Number(bare[1]) >= 40 ? Number(bare[1]) / 10 : Number(bare[1]);
     }
   }
   if (headlineTfp === null) {
