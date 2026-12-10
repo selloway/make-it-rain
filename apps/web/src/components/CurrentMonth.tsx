@@ -692,6 +692,14 @@ export default function CurrentMonth(props: CurrentMonthProps) {
                   <li key={d}>{d}</li>
                 ))}
               </ul>
+              {ocrText ? (
+                <button
+                  className="btn btn-ghost btn-small"
+                  onClick={() => void navigator.clipboard?.writeText(ocrText)}
+                >
+                  Copy details for support
+                </button>
+              ) : null}
             </details>
           ) : null}
           <div className="field-row">
