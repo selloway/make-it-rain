@@ -753,7 +753,6 @@ export default function CurrentMonth(props: CurrentMonthProps) {
                 value={form.boardings}
                 onChange={(e) => set('boardings', Number(e.target.value))}
               />
-              <div className="hint">Working legs only — deadheads earn none.</div>
             </div>
             <div className="field">
               <label>TAFB (h:mm)</label>
