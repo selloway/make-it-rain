@@ -34,7 +34,7 @@ async function readImageBlob(blob: Blob, onProgress?: OcrProgress, upscaleImage 
     let text = data.text ?? '';
     // Trip Details pages are tiny type in a small document — if the
     // full read missed the table, crop the document band and retry.
-    if (/Operates:/i.test(text) && !/Duty Summary/i.test(text)) {
+    if (/Operates:/i.test(text) && text.length < 1200) {
       const cropped = await cropBand(blob);
       if (cropped) {
         const { data: cropData } = await worker.recognize(cropped);
