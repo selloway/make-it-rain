@@ -119,7 +119,7 @@ export default function History({
                   <span>
                     Trip {trip.tripNumber}
                     {trip.premiumMultiplier > 1 ? ` · ${trip.premiumMultiplier}x` : ''}
-                    <span className="small muted"> · {fmtDate(trip.tripDate)}{trip.details && trip.details.layovers.length > 0 ? ` · ${trip.details.layovers.join(', ')}` : ''}</span>
+                    <span className="small muted"> · {fmtDate(trip.tripDate)}{trip.details && trip.details.layovers.length > 0 ? ` · ${trip.details.layovers.join(', ')}` : ''} · {Math.round((trip.baseTfp + trip.sits + trip.boardings * 0.5) * 10) / 10} TFP</span>
                     {trip.details && trip.details.legs.length > 0 ? (
                       <span className="small muted" style={{ display: 'block', marginTop: 2 }}>
                         {trip.details.legs.map((l, i) => (
