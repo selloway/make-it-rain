@@ -221,9 +221,9 @@ function parseFormat1(text: string): ParsedTrip {
     // just before the FAR block time. Recover it, but flag it — a
     // misread digit here is silent money.
     const bare = headerText.match(/(\d{1,2}\.\d|\d{3})\s+(?:FAR\s+block\s+time\s+)?\d{1,2}:\d{2}\s*h?/i) ??
-      headerText.match(/(?<![\d:])(\d{1,2}\.\d)(?![\d:])/);
+      headerText.match(/(?<![\d:])(\d{1,2}[.,]\d)(?![\d:])/);
     if (bare) {
-      headlineTfp = Number(bare[1]) >= 40 ? Number(bare[1]) / 10 : Number(bare[1]);
+      headlineTfp = Number(bare[1].replace(',', '.')) >= 40 ? Number(bare[1].replace(',', '.')) / 10 : Number(bare[1].replace(',', '.'));
     }
   }
   if (headlineTfp === null) {

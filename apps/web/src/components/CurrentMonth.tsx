@@ -340,6 +340,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
         lastTexts = texts;
         result = parseTripTexts(texts);
       }
+      setOcrText(texts.join('\n---\n'));
       setParsed(result);
       setForm(parsedToForm(result));
       // The trip belongs to the month it starts in (§21.F) — point the
