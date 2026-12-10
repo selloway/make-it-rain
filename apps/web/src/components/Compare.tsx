@@ -99,7 +99,7 @@ export default function Compare({
             parsed = parseTripText(await readFile(list[i], undefined, false));
           } catch {
             // Scrolled second piece with no header: attach to previous trip.
-            const firstLeg = text.match(/AS\s*(\d+)\D{0,30}?([A-Z]{3})\s*-\s*([A-Z]{3})/);
+            const firstLeg = text.match(/AS\s*(\d+)[\s\S]{0,40}?([A-Z]{3})\s*-\s*([A-Z]{3})/);
             const match = firstLeg
               ? next.find((c) => {
                   const last = c.trip.legs[c.trip.legs.length - 1];
