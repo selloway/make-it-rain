@@ -930,6 +930,10 @@ export default function CurrentMonth(props: CurrentMonthProps) {
                 <span className="k">Trip total</span>
                 <span className="v money money-big">{fmtCents(Math.round(priced.total * 100))}</span>
               </div>
+              <details className="why-dropdown" style={{ marginTop: 12 }}>
+                <summary>Why?</summary>
+                <Contract trip={form && rate > 0 ? formToTripInput(form, rate) : null} rate={rate} />
+              </details>
             </div>
           ) : (
             <div className="notice notice-warn mt-16">
@@ -972,11 +976,6 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           <p>{savedNote}</p>
         </div>
       ) : null}
-
-      <details className="why-dropdown">
-        <summary>Why?</summary>
-        <Contract trip={form && rate > 0 ? formToTripInput(form, rate) : null} rate={rate} />
-      </details>
 
       {/* Saved trips */}
       {month && month.trips.length > 0 ? (
