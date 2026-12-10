@@ -106,7 +106,7 @@ export default function Compare({
             const scored = next
               .map((c) => ({
                 c,
-                score: pieceLegs.filter((m) =>
+                score: pieceLegs.filter((m) => (c.text ?? '').includes(text.match(/Dec \d+/)?.[0] ?? 'zzz') &&
                   (c.text ?? '').includes(`${m[2]} - ${m[3]}`) || c.trip.legs.some((l) => l.from === m[2] && l.to === m[3]),
                 ).length,
               }))
