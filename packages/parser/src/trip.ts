@@ -933,7 +933,10 @@ export function parseTripTexts(texts: string[]): ParsedTrip {
       parsed = crewTexts.map((t) => parseTripText(t));
     } catch {
       // Scrolled pieces: only the first has the header — join and parse once.
-      parsed = [parseTripText(crewTexts.join('\n'))];
+      const ordered = [...crewTexts].sort(
+        (a, b) => Number(/Trip\s+Pos/i.test(b)) - Number(/Trip\s+Pos/i.test(a)),
+      );
+      parsed = [parseTripText(ordered.join('\n'))];
     }
     const crewTripNumbers = new Set(parsed.map((p) => p.tripNumber));
     if (crewTripNumbers.size > 1) {
