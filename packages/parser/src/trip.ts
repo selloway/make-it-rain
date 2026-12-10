@@ -609,7 +609,7 @@ function parseFormat2(text: string): ParsedTrip {
   const warnings: string[] = [];
   const { year } = pickYear(text);
 
-  const tripMatch = text.match(/Trip\s*[iI]d:\s*(\d{4,6})/);
+  const tripMatch = text.match(/Trip\s*\w{0,3}:\s*[a-z]?(\d{4,6})/i);
   if (!tripMatch) {
     throw new Error('Could not read this roster: trip number not found.');
   }
@@ -646,9 +646,9 @@ function parseFormat2(text: string): ParsedTrip {
     if (times.length < 2) continue;
     const [depart, arrive] = times;
     // CR/TFP pair is the trailing "X / Y".
-    const pairMatch = line.match(/([\d.,]+)\s*\/\s*([\d.,]+)\s*$/);
+    const pairMatch = line.match(/([\d.,]+)\s*\/\s*([\d.,]+)/);
     if (!pairMatch) continue;
-    const creditedTfp = cleanNumber(pairMatch[2]);
+    let creditedTfp = cleanNumber(pairMatch[2]); if (creditedTfp !== null && creditedTfp >= 40) creditedTfp = creditedTfp / 10;
     if (creditedTfp === null) continue;
     // Block is the first H:MM token after the end time; "-" means none.
     let blockMinutes: number | null = null;
@@ -698,17 +698,46 @@ function parseFormat2(text: string): ParsedTrip {
     const values: number[] = [];
     let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
-      const v = cleanNumber(second ? m[2] : m[1]);
+      let v = cleanNumber(second ? m[2] : m[1]); if (v !== null && v >= 40) v = v / 10;
       if (v !== null) values.push(v);
     }
     if (values.length === 0) return null;
     return Math.max(...values);
   };
-  const subtotalTfp = pickTripValue('Subtotal CR/TFP', true);
+  const allValues = (label: string, second: boolean): number[] => {
+    const re = new RegExp(`${label}:\\s*([\\d.,]+)\\s*/\\s*([\\d.,]+)`, 'g');
+    const values: number[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      let v = cleanNumber(second ? m[2] : m[1]);
+      if (v !== null && v >= 40) v = v / 10;
+      if (v !== null) values.push(v);
+    }
+    return values;
+  };
+  let subtotalTfp = pickTripValue('Subtotal CR/TFP', false);
+  const legCredits = roundTfp(legs.reduce((sum, l) => sum + (l.creditedTfp ?? 0), 0));
+  if (subtotalTfp === null || Math.abs(subtotalTfp - legCredits) > 3) {
+    subtotalTfp = pickTripValue('Subtotal CR/TFP', true);
+  }
   const sitTfp = pickTripValue('Sit Pay', false) ?? 0;
   const boardingTfp = pickTripValue('Boarding Pay', true) ?? 0;
-  const headlineTfp = pickTripValue('Total CR/TFP', true);
+  let headlineTfp = pickTripValue('Total CR/TFP', true);
+  // OCR can drop decimals (11.1 -> 14); prefer the pair that reconciles.
+  outer: for (const sub of allValues('Subtotal CR/TFP', true)) {
+    for (const head of allValues('Total CR/TFP', true)) {
+      if (Math.abs(sub + sitTfp + boardingTfp - head) <= 0.05 && sub > 0) {
+        subtotalTfp = Math.max(subtotalTfp ?? 0, sub) === sub ? sub : subtotalTfp;
+        if (Math.abs((subtotalTfp ?? 0) + sitTfp + boardingTfp - head) > 0.05) subtotalTfp = sub;
+        headlineTfp = head;
+        break outer;
+      }
+    }
+  }
 
+  if (subtotalTfp !== null && headlineTfp !== null && Math.abs(subtotalTfp + sitTfp + boardingTfp - headlineTfp) > 0.05) {
+    headlineTfp = roundTfp(subtotalTfp + sitTfp + boardingTfp);
+  }
   const tafbMatch = text.match(/TAFB:\s*(\d{1,3}):(\d{2})/);
   const tafbMinutes =
     tafbMatch !== null ? Number(tafbMatch[1]) * 60 + Number(tafbMatch[2]) : null;
