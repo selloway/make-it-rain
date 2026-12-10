@@ -921,7 +921,13 @@ export function parseTripTexts(texts: string[]): ParsedTrip {
 
   let crew: ParsedTrip | null = null;
   if (crewTexts.length > 0) {
-    const parsed = crewTexts.map((t) => parseTripText(t));
+    let parsed: ParsedTrip[];
+    try {
+      parsed = crewTexts.map((t) => parseTripText(t));
+    } catch {
+      // Scrolled pieces: only the first has the header — join and parse once.
+      parsed = [parseTripText(crewTexts.join('\n'))];
+    }
     const crewTripNumbers = new Set(parsed.map((p) => p.tripNumber));
     if (crewTripNumbers.size > 1) {
       throw new Error(
