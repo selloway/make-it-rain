@@ -107,7 +107,7 @@ export default function Compare({
               .map((c) => ({
                 c,
                 score: pieceLegs.filter((m) =>
-                  c.trip.legs.some((l) => l.from === m[2] && l.to === m[3]),
+                  (c.text ?? '').includes(`${m[2]} - ${m[3]}`) || c.trip.legs.some((l) => l.from === m[2] && l.to === m[3]),
                 ).length,
               }))
               .filter((x) => x.score >= 2)
