@@ -98,7 +98,7 @@ export default function History({
           </div>
         </div>
         {expanded === m.bidMonth ? (
-          <div style={{ padding: '4px 0 14px' }}>
+          <div style={{ padding: '4px 0 14px', borderTop: '2px solid var(--gold)', marginTop: 10 }}>
             {(fullMonths.find((f) => f.bidMonth === m.bidMonth)?.trips ?? [])
               .slice()
               .sort((a, b) => a.tripDate.localeCompare(b.tripDate))
