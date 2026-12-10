@@ -222,6 +222,12 @@ function parseFormat1(text: string): ParsedTrip {
     // misread digit here is silent money.
     const bare = headerText.match(/(\d{1,2}\.\d|\d{3})\s+(?:FAR\s+block\s+time\s+)?\d{1,2}:\d{2}\s*h?/i) ??
       headerText.match(/(?<![\d:])(\d{1,2}[.,]\d)(?![\d:])/);
+    const garbled = headerText.match(/([A-Za-z0-9.,]{2,5})\s+(?:[A-Za-z]{0,3}\s+)?block\s+time/i);
+    if (!bare && garbled) {
+      const repaired = garbled[1].replace(/B/g, '11').replace(/[lI|]/g, '1').replace(/[Ss]/g, '5').replace(/[Oo]/g, '0').replace(',', '.');
+      const v = Number(repaired);
+      if (Number.isFinite(v) && v > 0) headlineTfp = v >= 40 ? v / 10 : v;
+    }
     if (bare) {
       headlineTfp = Number(bare[1].replace(',', '.')) >= 40 ? Number(bare[1].replace(',', '.')) / 10 : Number(bare[1].replace(',', '.'));
     }
