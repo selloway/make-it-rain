@@ -44,13 +44,6 @@ async function readImageBlob(blob: Blob, onProgress?: OcrProgress, upscaleImage 
     // ETD badges are white text on a bright green pill — full-page OCR
     // skips them. Find the green pills, crop and read each one, and
     // append the values for the parser to assign to legs in order.
-    if (!/CR\s*\/\s*TFP/i.test(text) && /Trip Pool|Layovers/i.test(text)) {
-      const cropped = await cropBand(blob);
-      if (cropped) {
-        const { data: cropData } = await worker.recognize(cropped);
-        if (cropData.text) text = cropData.text + '\n' + text;
-      }
-    }
     if (!/ETD/i.test(text)) {
       const badges = await readBadges(blob, worker);
       if (badges.length > 0) text += '\n' + badges.join('\n');
