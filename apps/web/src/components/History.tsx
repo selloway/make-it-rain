@@ -150,13 +150,6 @@ export default function History({
                 ) : null}
                 </div>
               ))}
-            <button
-              className="btn btn-ghost btn-small"
-              style={{ marginTop: 10 }}
-              onClick={() => onOpenMonth(m.bidMonth)}
-            >
-              Open in Add a Trip
-            </button>
           </div>
         ) : null}
         </div>
