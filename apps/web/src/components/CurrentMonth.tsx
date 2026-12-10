@@ -684,7 +684,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
               ))}
             </div>
           ) : null}
-          {parsed?.derivation?.length ? (
+          {parsed ? (
             <details className="derivation">
               <summary>How this was read</summary>
               <ul>
@@ -692,14 +692,14 @@ export default function CurrentMonth(props: CurrentMonthProps) {
                   <li key={d}>{d}</li>
                 ))}
               </ul>
-              {ocrText ? (
+              {(
                 <button
                   className="btn btn-ghost btn-small"
-                  onClick={() => void navigator.clipboard?.writeText(ocrText)}
+                  onClick={() => void navigator.clipboard?.writeText(ocrText ?? JSON.stringify(parsed, null, 2))}
                 >
                   Copy details for support
                 </button>
-              ) : null}
+              )}
             </details>
           ) : null}
           <div className="field-row">
