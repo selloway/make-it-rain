@@ -1371,3 +1371,5 @@ select.input.rank-select { background: #fff; border: 1px solid var(--border); bo
 .account { white-space: normal; text-align: right; }
 .field-row .field label { font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
 .field-row .field label { min-height: 2.6em; }
+.trip-row { padding: 14px 0; }
+.t-meta { margin-top: 3px; line-height: 1.45; }
