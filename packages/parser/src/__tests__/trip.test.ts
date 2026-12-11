@@ -402,6 +402,9 @@ describe('Trip 004659 — Dec 11–12, 2026, garbled Trip Details OCR', () => {
     expect(parsed.dutyMinutes).toBe(738); // printed Duty Time 12:18
     expect(parsed.tafbMinutes).toBe(2049); // "TAB: 34:09"
     expect(parsed.tripDays).toBe(2);
+    // Layover derived from the duty periods: the Dec 11 duty ends in
+    // PVR, so the card title is PVR, not the trip number.
+    expect(parsed.layovers).toEqual(['PVR']);
     // Step 4 ($39.66): base 444.19 + boarding 39.66 + per diem 95.62
     // + intl 16.80 = 596.27. The old card showed 579.47 — the $16.80
     // international pay was missing.

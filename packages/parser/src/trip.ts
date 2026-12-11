@@ -1371,6 +1371,29 @@ function parseFormat2(text: string): ParsedTrip {
     );
   }
 
+  // Layovers: Trip Details never prints them, and the hotel rows name
+  // the hotel, not the station — so the parse left layovers empty and
+  // Trip Scout fell back to the trip number as the card title (trip
+  // 004659, Dec 10, 2026). Derive the overnight stations from the duty
+  // periods, same rule as Crew Access: every duty period but the last
+  // ends overnight at its last leg's destination.
+  const layovers: string[] = [];
+  {
+    const groups = new Map<number, F2Leg[]>();
+    for (const leg of legs) {
+      const g = groups.get(leg.dutyIdx) ?? [];
+      g.push(leg);
+      groups.set(leg.dutyIdx, g);
+    }
+    const ordered = [...groups.values()];
+    ordered.forEach((group, gi) => {
+      if (gi < ordered.length - 1) {
+        const last = group[group.length - 1];
+        if (last && last.to && !layovers.includes(last.to)) layovers.push(last.to);
+      }
+    });
+  }
+
   return assemble({
     tripNumber,
     tripDate,
@@ -1405,7 +1428,7 @@ function parseFormat2(text: string): ParsedTrip {
       const d = text.match(/Trip Days[:\s]+(\d{1,2})\b/i);
       return d ? Number(d[1]) : null;
     })(),
-    layovers: [],
+    layovers,
     legs,
     derivation,
     warnings,
