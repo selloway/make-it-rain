@@ -351,3 +351,37 @@ Boarding Pay: 00/05
 Total Sched. / Pay: 40/45
 Crew on trip - (2)
 `;
+
+// Trip 004659 Trip Details as Tesseract actually read it (Dec 10,
+// 2026): route separators dropped ("SEAPVR", "PVR.SEA"), days garbled
+// ("1Dec", "ec"), colons dropped from times ("1035", "1929", "0518"),
+// trip subtotal corrupt ("12/12" for 11.2), "TAFB" read as "TAB".
+// Crew name/IDs redacted — the parser ignores them.
+export const TRIP_004659_FORMAT2 = `. PS =
+22:22 94 TE
+. [J Q |
+Trip Information Alaska
+Date: 11Dec202 AIRLINES
+Trip Id: 004659
+Operates: Only on Fri 11Dec2026 Duty Summary Trip Summary
+Day Fight Departure Arrival Start End Blok AC Cx PNR CRTFP
+Duty start 0935 Dury: 06:00 Crew: 1FC
+1Dec 1430 SEAPVR 1035 1720  oads 3m 56/56 Block 04:45 Homebase: se
+Duty end 17:35 Rest 2151 Duty Time: 1218
+Subtotal Sched. / Pay: 56/56 Block Time: 10:03
+Sheraton Buganuilas Resort 01:52:32) 226-0404 Sit pay 00/00 Subtotal Sched. / Pay 12/12
+Sheraton Buganuilas Resort 3222260404 Boarding Pay: 00/05 Sit pay: 00/00
+Total Sched. / Pay. 56/61 Boarding Pay 00/10
+Duty start 1526 Duty: 06:18 Total Sched. / Pay: 12/122
+ec 1506 PVR.SEA 1 1929 0518 9CE 56/56 Block 05:18 Trip Days: 2
+Duty end 19:44 Rest TAB: 34:09
+Subtotal Sched. / Pay: 56/56 Training Tag
+Sit pay 00/00
+Boarding Pay 00/05
+Total Sched. / Pay. s6/61
+Crew on trip - (1)
+Pos Seniorty  CrewlD Name
+fc 6072 REDACTED
+Rule failures on trip - (0)
+Annotations on trip - (0)
+sted 10D€c2026 22:22 (SEA) by REDACTED (n`;

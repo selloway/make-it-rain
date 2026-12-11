@@ -100,9 +100,9 @@ export default function Compare({
         } catch {
           try {
             parsed = parseTripText(await readFile(queue[i], undefined, false));
-          } catch {
+          } catch (err) {
             // Scrolled second piece with no header: attach to previous trip.
-            const pieceLegs = [...text.matchAll(/AS\s*(\d+)[\s\S]{0,40}?([A-Z]{3})\s*-\s*([A-Z]{3})/g)];
+            const pieceLegs = [...text.matchAll(/AS\s*(\d+)[\s\S]{0,40}?([A-Z]{3})[-.\s]?([A-Z]{3})/g)];
             const scored = next
               .map((c) => ({
                 c,
@@ -113,7 +113,15 @@ export default function Compare({
               .filter((x) => x.score >= 1)
               .sort((a, b) => b.score - a.score);
             const match = scored.length === 1 || (scored[0] && scored[0].score > (scored[1]?.score ?? 0)) ? scored[0]?.c : undefined;
-            if (!match) throw new Error("Couldn't find the trip number — add the first piece of this trip too.");
+            if (!match) {
+              // Nothing to attach to: the "first piece" hint would be
+              // wrong — this is a complete page the parser couldn't
+              // read, so say what actually failed (trip 004659, Dec 10,
+              // 2026: the Trip Details page threw "no flight rows
+              // found" and Scout blamed the missing first piece).
+              if (next.length === 0 && err instanceof Error) throw err;
+              throw new Error("Couldn't find the trip number — add the first piece of this trip too.");
+            }
             parsed = parseTripTexts([match.text ?? '', text]);
             text = (match.text ?? '') + '\n---\n' + text;
             next = next.filter((c) => c !== match);

@@ -42,6 +42,12 @@ import type { ParsedLeg, ParsedTrip } from './types.js';
 import { utcOffsetMinutes } from './timezones.js';
 
 const MONTH_RE = '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
+/** Any route shape in a Crew Access leg block: dashed (spaces optional
+ * around the dash), dotted, spaced, or a bare 6-letter token split
+ * 3/3. Mirrors the extraction in parseF1Leg — the two must stay in
+ * sync or the mangled-flight fallback drops real legs. */
+const HAS_ROUTE_RE =
+  /\b[A-Z]{3}\s*-\s*[A-Z]{3}\b|\b[A-Z]{3}\.[A-Z]{3}\b|\b[A-Z]{3} [A-Z]{3}\b|(?:^|\s)[A-Z]{6}(?:\s|$)/;
 const TIME_RANGE_RE = new RegExp(
   // Day and time may be jammed by OCR ("Dec 1112:12") — the space
   // between them is optional. Trip 37137, Dec 10, 2026: the jammed
@@ -126,6 +132,11 @@ function assemble(parts: TripParts): ParsedTrip {
     premiumBaseTfp: parts.premiumBaseTfp,
     premiumSegments: parts.premiumSegments,
     aPayTfp: parts.aPayTfp,
+    // International pay (§21.I) was computed by both formats but never
+    // copied here, so the engine always saw undefined and priced $0 —
+    // every intl trip (46655 BZE, 004659 PVR) was underpaid until this
+    // line (Dec 10, 2026).
+    intlTfp: parts.intlTfp,
     groundDelayMinutes: parts.groundDelayMinutes,
     strandedMinutes: parts.strandedMinutes,
     strandedSitReductionTfp: parts.strandedSitReductionTfp,
@@ -803,8 +814,11 @@ function parseF1Leg(
   if (!flight) {
     // Flight code mangled by OCR (e.g. "AS 55" → "ASIES") but the block
     // still shows a route and a Pos column: it is a flight leg, and
-    // boardings/sits depend on counting it.
-    if (/\b[A-Z]{3}\s*-\s*[A-Z]{3}\b/.test(body) && /\bPos\b/.test(body)) {
+    // boardings/sits depend on counting it. The route test must match
+    // the same shapes as the extraction below — a single separator
+    // char ("[-.\\s]?") misses "SCC - ANC" (space-dash-space) and
+    // silently drops the leg (trip 40033, Dec 10, 2026).
+    if (HAS_ROUTE_RE.test(body) && /\bPos\b/.test(body)) {
       const prefix = body.match(/\b(AS|QX)[A-Z]{2,}\b/);
       flight = prefix ? `${prefix[1]} (unread)` : 'Flight (unread)';
     } else {
@@ -812,7 +826,16 @@ function parseF1Leg(
     }
   }
 
-  const route = body.match(/\b([A-Z]{3})\s*-\s*([A-Z]{3})\b/);
+  // Route: dash, dot, space, or nothing — OCR drops the separator
+  // ("SEA-PVR", "PVR.SEA", "SEA PVR", "SEAPVR"). A missing route is
+  // what zeroed the international pay on trip 004659's Crew Access
+  // card (Dec 10, 2026), so the dashed form is tried first and the
+  // bare forms only as fallbacks.
+  const route =
+    body.match(/\b([A-Z]{3})\s*-\s*([A-Z]{3})\b/) ??
+    body.match(/\b([A-Z]{3})\.([A-Z]{3})\b/) ??
+    body.match(/\b([A-Z]{3})\s([A-Z]{3})\b/) ??
+    body.match(/(?:^|\s)([A-Z]{3})([A-Z]{3})(?:\s|$)/);
   const from = route ? route[1] : '';
   const to = route ? route[2] : '';
 
@@ -926,25 +949,101 @@ function parseFormat2(text: string): ParsedTrip {
   // Leg rows: "02Nov 075 ANC-SEA 06:35 11:20 03:45 8CN* 01:48 4.0 / 4.0"
   // or "23Nov FDHNN ANC-JNU 11:07 12:48 - - 1.8 / 1.8" or
   // "03Nov DH 423 GEG-SEA 16:40 17:55 - 39M* 02:28 AWAPMC 1.0 / 1.0".
+  // Phone screenshots of this dense table garble all three anchors, so
+  // each is read tolerantly (trip 004659, Dec 10, 2026 — OCR read the
+  // rows as "1Dec 1430 SEAPVR 1035 1720 oads 3m 56/56" and
+  // "ec 1506 PVR.SEA 1 1929 0518 9CE 56/56"):
+  // - route: dash, dot, space, or nothing ("SEA-PVR", "PVR.SEA",
+  //   "SEAPVR"); a spaced pair ("SEA PVR") is two adjacent codes.
+  // - day: 1–2 digits, and when the token is unreadable ("ec") the day
+  //   is recovered from the Operates date + "Duty start" lines — each
+  //   starts a new duty day, the first on the Operates date.
+  // - times: "H:MM" or bare "HHMM" ("1929" → "19:29"); a mangled
+  //   depart ("16:11" → "1") is lost, so on badly garbled rows the
+  //   depart/arrive may be wrong — the pay fields (route, block,
+  //   credit) still read, and nothing prices off the clock times.
+  const toClock = (t: string): string | null => {
+    if (/^\d{1,2}:\d{2}$/.test(t)) return t;
+    const m = t.match(/^(\d{1,2})(\d{2})$/);
+    if (m && Number(m[1]) < 24 && Number(m[2]) < 60) return `${m[1]}:${m[2]}`;
+    return null;
+  };
+  const routeOf = (t: string): [string, string] | null => {
+    // A separator is required — a bare 5-letter token like "FDHNN"
+    // must not split into a route ("FDH"/"NN"). Only the concatenated
+    // form is separator-less, and it is exactly 6 letters ("SEAPVR").
+    const m =
+      t.match(/^([A-Z]{2,3})-([A-Z]{2,3})$/) ??
+      t.match(/^([A-Z]{2,3})\.([A-Z]{2,3})$/) ??
+      t.match(/^([A-Z]{3})([A-Z]{3})$/);
+    return m ? [m[1], m[2]] : null;
+  };
   const legs: F2Leg[] = [];
   let dutyIdx = 0;
+  let currentDay: { monthIdx: number; day: number } | null = null;
+  if (tripDate) {
+    const [, mo, d] = tripDate.split('-').map(Number);
+    currentDay = { monthIdx: mo - 1, day: d };
+  }
+  let dutyStartCount = 0;
   for (const rawLine of text.split('\n')) {
     const line = rawLine.trim();
-    if (/Duty start\s+\d{1,2}:\d{2}/.test(line)) dutyIdx += 1;
-    const dayMatch = line.match(/^(\d{2})(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/);
-    if (!dayMatch) continue;
+    if (/Duty start\s+\d{1,2}:?\d{2}/.test(line)) {
+      dutyStartCount += 1;
+      dutyIdx += 1;
+      if (dutyStartCount > 1 && currentDay) {
+        const d = new Date(Date.UTC(year, currentDay.monthIdx, currentDay.day + 1));
+        currentDay = { monthIdx: d.getUTCMonth(), day: d.getUTCDate() };
+      }
+    }
+    const dayMatch = line.match(/^(\d{1,2})(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/);
+    let legMonthIdx: number | null = null;
+    let legDay: number | null = null;
+    if (dayMatch) {
+      legMonthIdx = MONTHS[dayMatch[2].toLowerCase()];
+      legDay = Number(dayMatch[1]);
+      currentDay = { monthIdx: legMonthIdx, day: legDay };
+    } else if (currentDay) {
+      legMonthIdx = currentDay.monthIdx;
+      legDay = currentDay.day;
+    }
+    if (legMonthIdx === null || legDay === null) continue;
     const tokens = line.split(/\s+/);
-    const routeIdx = tokens.findIndex((t) => /^[A-Z]{2,3}-[A-Z]{2,3}$/.test(t));
+    let routeIdx = tokens.findIndex((t) => routeOf(t) !== null);
+    let routeEnd = routeIdx + 1;
+    let from = '';
+    let to = '';
+    if (routeIdx >= 0) {
+      [from, to] = routeOf(tokens[routeIdx])!;
+    } else {
+      // Spaced pair: "SEA PVR".
+      for (let i = 0; i + 1 < tokens.length; i++) {
+        if (/^[A-Z]{3}$/.test(tokens[i]) && /^[A-Z]{3}$/.test(tokens[i + 1])) {
+          routeIdx = i;
+          routeEnd = i + 2;
+          from = tokens[i];
+          to = tokens[i + 1];
+          break;
+        }
+      }
+    }
     if (routeIdx < 0) continue;
-    const flightTokens = tokens.slice(1, routeIdx);
+    const flightTokens = tokens
+      .slice(dayMatch ? 1 : 0, routeIdx)
+      .filter((t) => /^(AS|QX|DH|FDH)?\d{1,4}$/i.test(t) || /^(AS|QX|DH|FDH)/i.test(t));
     if (flightTokens.length === 0) continue;
     const flight = flightTokens.join(' ');
     if (!/^(AS|QX|\d|DH|FDH)/.test(flight)) continue;
-    const [from, to] = tokens[routeIdx].split('-');
-    const after = tokens.slice(routeIdx + 1);
-    const times = after.filter((t) => /^\d{1,2}:\d{2}$/.test(t));
-    if (times.length < 2) continue;
-    const [depart, arrive] = times;
+    const after = tokens.slice(routeEnd);
+    // Clock tokens in order: depart, arrive, then block, then Cnx
+    // ground. Bare "HHMM" counts (OCR drops colons); each is
+    // normalized to "HH:MM" so the clock math works.
+    const clocks = after
+      .map((t) => toClock(t))
+      .map((clock, i) => ({ clock, i }))
+      .filter((c): c is { clock: string; i: number } => c.clock !== null);
+    if (clocks.length < 2) continue;
+    const [depart, arrive] = [clocks[0].clock, clocks[1].clock];
     // CR/TFP pair is the trailing "X / Y".
     const pairMatch = line.match(/([\d.,]+)\s*\/\s*([\d.,]+)/);
     if (!pairMatch) continue;
@@ -957,12 +1056,10 @@ function parseFormat2(text: string): ParsedTrip {
     // eastbound duty by the time-zone shift.
     let blockMinutes: number | null = null;
     let groundMinutes: number | null = null;
-    const endIdx = after.indexOf(arrive);
-    const clockTokens = after.slice(endIdx + 1).filter((t) => /^\d{1,2}:\d{2}$/.test(t));
-    if (clockTokens.length > 0) blockMinutes = parseClock(clockTokens[0]);
-    if (clockTokens.length > 1) groundMinutes = parseClock(clockTokens[1]);
+    if (clocks.length > 2) blockMinutes = parseClock(clocks[2].clock);
+    if (clocks.length > 3) groundMinutes = parseClock(clocks[3].clock);
     const isDeadhead = flight.includes('DH');
-    const dayKey = `${dayMatch[1]}${dayMatch[2]}`;
+    const dayKey = `${String(legDay).padStart(2, '0')}${monthName(legMonthIdx)}`;
     legs.push({
       flight,
       from,
@@ -978,13 +1075,13 @@ function parseFormat2(text: string): ParsedTrip {
       dutyIdx,
       startAbs: absoluteMinutes(
         year,
-        MONTHS[dayMatch[2].toLowerCase()],
-        Number(dayMatch[1]),
+        legMonthIdx,
+        legDay,
         depart,
       ),
     });
     if (!tripDate) {
-      tripDate = isoDate(year, MONTHS[dayMatch[2].toLowerCase()], Number(dayMatch[1]));
+      tripDate = isoDate(year, legMonthIdx, legDay);
     }
   }
   // Fill stations OCR truncated (e.g. SEA-SC for SEA-SJC): a leg departs
@@ -1006,7 +1103,7 @@ function parseFormat2(text: string): ParsedTrip {
   const pickTripValue = (labels: string[], second: boolean): number | null => {
     const values: number[] = [];
     for (const label of labels) {
-      const re = new RegExp(`${label}:\\s*([\\d.,]+)\\s*/\\s*([\\d.,]+)`, 'g');
+      const re = new RegExp(`${label}:?\\s*([\\d.,]+)\\s*/\\s*([\\d.,]+)`, 'g');
       let m: RegExpExecArray | null;
       while ((m = re.exec(text)) !== null) {
         const tok = second ? m[2] : m[1];
@@ -1024,7 +1121,7 @@ function parseFormat2(text: string): ParsedTrip {
     return Math.max(...values);
   };
   const allValues = (label: string, second: boolean): number[] => {
-    const re = new RegExp(`${label}:\\s*([\\d.,]+)\\s*/\\s*([\\d.,]+)`, 'g');
+    const re = new RegExp(`${label}:?\\s*([\\d.,]+)\\s*/\\s*([\\d.,]+)`, 'g');
     const values: number[] = [];
     let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
@@ -1040,6 +1137,12 @@ function parseFormat2(text: string): ParsedTrip {
   if (subtotalTfp === null || Math.abs(subtotalTfp - legCredits) > 3) {
     subtotalTfp = pickTripValue(['Subtotal CR/TFP', 'Subtotal Sched. / Pay'], true);
   }
+  // The printed subtotal can never be below the sum of the printed leg
+  // credits (MPR top-ups only add). When OCR corrupts the trip subtotal
+  // low ("11.2" -> "12" -> 1.2 on trip 004659), trust the leg credits.
+  if (subtotalTfp !== null && subtotalTfp < legCredits) {
+    subtotalTfp = legCredits;
+  }
   const boardingTfp = pickTripValue(['Boarding Pay'], true) ?? 0;
   let headlineTfp = pickTripValue(['Total CR/TFP', 'Total Sched. / Pay'], true);
   // Sit Pay is printed per duty day AND as a trip total, and OCR often
@@ -1053,7 +1156,7 @@ function parseFormat2(text: string): ParsedTrip {
   if (subtotalTfp !== null && headlineTfp !== null && Math.abs(subtotalTfp + sitTfp + boardingTfp - headlineTfp) > 0.05) {
     headlineTfp = roundTfp(subtotalTfp + sitTfp + boardingTfp);
   }
-  const tafbMatch = text.match(/TAFB:\s*(\d{1,3}):(\d{2})/);
+  const tafbMatch = text.match(/TAF?B:\s*(\d{1,3}):(\d{2})/);
   const tafbMinutes =
     tafbMatch !== null ? Number(tafbMatch[1]) * 60 + Number(tafbMatch[2]) : null;
   if (tafbMinutes === null) {
@@ -1105,7 +1208,7 @@ function parseFormat2(text: string): ParsedTrip {
   // period's legs and 3x on the second's.
   const overDutySegments: { multiplier: 2 | 3; baseTfp: number }[] = [];
   {
-    const dutyStarts = [...text.matchAll(/Duty start\s+(\d{1,2}):(\d{2})/g)].map((m) => parseClock(`${m[1]}:${m[2]}`));
+    const dutyStarts = [...text.matchAll(/Duty start\s+(\d{1,2}):?(\d{2})/g)].map((m) => parseClock(`${m[1]}:${m[2]}`));
     const dutyDurations = [...text.matchAll(/\bDuty[:\s]+(\d{1,2}):(\d{2})\b/g)].map((m) => Number(m[1]) * 60 + Number(m[2]));
     const dayKeys = [...new Set(legs.map((l) => l.dayKey))];
     dayKeys.forEach((day, i) => {
@@ -1253,6 +1356,21 @@ function parseFormat2(text: string): ParsedTrip {
     }
   }
 
+  // International pay (§21.I): $1.50 per TFP on flights into and out
+  // of the US. Trip Details prints the credited TFP per leg, so this
+  // uses printed credits — more exact than the Crew Access block-hours
+  // estimate, which the merge keeps as the fallback.
+  const intlTfp = roundTfp(
+    legs
+      .filter((l) => !l.isDeadhead && (INTL_STATIONS.has(l.from) || INTL_STATIONS.has(l.to)))
+      .reduce((sum, l) => sum + (l.creditedTfp ?? 0), 0),
+  );
+  if (intlTfp > 0) {
+    derivation.push(
+      `International pay: ${intlTfp} TFP on flights into and out of the US × $1.50 (§21.I).`,
+    );
+  }
+
   return assemble({
     tripNumber,
     tripDate,
@@ -1268,13 +1386,19 @@ function parseFormat2(text: string): ParsedTrip {
     premiumBaseTfp: finalPremiumBaseTfp,
     premiumSegments: overDutySegments.length > 0 ? overDutySegments : undefined,
     aPayTfp,
+    intlTfp,
     // The roster prints no ETD badges; delay comes from Crew Access
     // (merged) or manual entry.
     groundDelayMinutes: 0,
     strandedMinutes: 0,
     strandedSitReductionTfp: 0,
     dutyMinutes: (() => {
-      const d = text.match(/\bDuty\s+(\d{1,2}):(\d{2})\b/);
+      // The Trip Summary prints the total duty ("Duty Time: 12:18");
+      // that is the trip's duty, not just the first day's "Duty:".
+      // OCR drops the colon ("1218"), so accept bare HHMM too.
+      const total = text.match(/Duty Time:\s*(\d{1,2}):?(\d{2})/);
+      if (total) return Number(total[1]) * 60 + Number(total[2]);
+      const d = text.match(/\bDuty\s+(\d{1,2}):?(\d{2})\b/);
       return d ? Number(d[1]) * 60 + Number(d[2]) : null;
     })(),
     tripDays: (() => {
@@ -1543,6 +1667,9 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
     strandedMinutes,
     strandedSitReductionTfp,
     dutyMinutes: details.dutyMinutes ?? crew.dutyMinutes,
+    // International pay: Trip Details' printed-credit figure wins;
+    // Crew Access' block-hours estimate is the fallback.
+    intlTfp: details.intlTfp ?? crew.intlTfp,
     tripDays: details.tripDays ?? crew.tripDays,
     layovers: details.layovers.length > 0 ? details.layovers : crew.layovers,
     legs,

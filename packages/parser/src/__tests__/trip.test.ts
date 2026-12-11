@@ -12,6 +12,7 @@ import {
   TRIP_011397_FORMAT2,
   TRIP_002334_FORMAT1,
   TRIP_002334_FORMAT2,
+  TRIP_004659_FORMAT2,
   TRIP_30030_FORMAT1,
   TRIP_30030_FORMAT1_OCR_NOISE,
   TRIP_30030_FORMAT2,
@@ -365,6 +366,45 @@ describe('Duty time-zone correction — Crew Access local-clock duty', () => {
   it('leaves same-time-zone duty untouched (40033 ANC/FAI)', () => {
     const parsed = parseTripText(TRIP_40033_FORMAT1);
     expect(parsed.dutyMinutes).toBe(645);
+  });
+});
+
+describe('Trip 004659 — Dec 11–12, 2026, garbled Trip Details OCR', () => {
+  it('parses both legs despite dropped route separators, garbled days and colon-less times', () => {
+    const parsed = parseTripText(TRIP_004659_FORMAT2);
+    expect(parsed.tripNumber).toBe('004659');
+    expect(parsed.tripDate).toBe('2026-12-11');
+    expect(parsed.legs).toHaveLength(2);
+    expect(parsed.legs[0].flight).toContain('1430');
+    expect(parsed.legs[0].from).toBe('SEA');
+    expect(parsed.legs[0].to).toBe('PVR');
+    expect(parsed.legs[0].blockMinutes).toBe(285);
+    expect(parsed.legs[0].creditedTfp).toBe(5.6);
+    expect(parsed.legs[1].flight).toContain('1506');
+    expect(parsed.legs[1].from).toBe('PVR');
+    expect(parsed.legs[1].to).toBe('SEA');
+    expect(parsed.legs[1].blockMinutes).toBe(318);
+    expect(parsed.legs[1].creditedTfp).toBe(5.6);
+  });
+
+  it('recovers the corrupt trip subtotal from the leg credits and prices international pay', () => {
+    // Trip subtotal OCR'd as "12/12" (1.2) — below the leg-credit sum
+    // 11.2, so the base uses the credits. Intl is 11.2 TFP of PVR
+    // flying at $1.50 (§21.I).
+    const parsed = parseTripText(TRIP_004659_FORMAT2);
+    expect(parsed.headlineTfp).toBe(12.2);
+    expect(parsed.baseTfp).toBe(11.2);
+    expect(parsed.sitTfp).toBe(0);
+    expect(parsed.boardingTfp).toBe(1);
+    expect(parsed.boardings).toBe(2);
+    expect(parsed.intlTfp).toBe(11.2);
+    expect(parsed.dutyMinutes).toBe(738); // printed Duty Time 12:18
+    expect(parsed.tafbMinutes).toBe(2049); // "TAB: 34:09"
+    expect(parsed.tripDays).toBe(2);
+    // Step 4 ($39.66): base 444.19 + boarding 39.66 + per diem 95.62
+    // + intl 16.80 = 596.27. The old card showed 579.47 — the $16.80
+    // international pay was missing.
+    expect(calculateTripPay({ ...parsed, rate: 39.66 }).total).toBe(596.27);
   });
 });
 
