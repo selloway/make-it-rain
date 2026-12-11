@@ -299,6 +299,25 @@ describe('Trip 46071 — Dec 6–8, 2026, "Sched. / Pay" totals variant', () => 
       /different trips \((46071 and 002334|002334 and 46071)\)/,
     );
   });
+
+  it('flags separate trips instead of "could not read" when the Trip Details page is unreadable', () => {
+    // Sera's Dec 10 upload: 46071 Trip Details (unreadable totals) +
+    // 002334 Crew Access. The totals error must not hide the real
+    // problem — the screenshots are for different trips.
+    const unreadable46071 = TRIP_46071_FORMAT2.replace(/Total Sched\. \/ Pay:[^\n]*\n/g, '');
+    expect(() => parseTripTexts([unreadable46071, TRIP_002334_FORMAT1])).toThrow(
+      /different trips \(46071 and 002334\)/,
+    );
+  });
+
+  it('still surfaces the parse error when the unreadable page is the same trip', () => {
+    // Same trip on both sides: the pre-pass must not swallow a real
+    // read failure — the totals error is the useful message here.
+    const unreadable002334 = TRIP_002334_FORMAT2.replace(/Total CR\/TFP:[^\n]*\n/g, '');
+    expect(() => parseTripTexts([unreadable002334, TRIP_002334_FORMAT1])).toThrow(
+      /Trip Summary totals not found/,
+    );
+  });
 });
 
 describe('Trip 40033 — Dec 16–17, 2026, DH leg (spec)', () => {

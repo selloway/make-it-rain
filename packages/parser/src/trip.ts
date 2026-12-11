@@ -1256,6 +1256,28 @@ export function parseTripTexts(texts: string[]): ParsedTrip {
   }
   if (cleaned.length === 1) return parseTripText(cleaned[0]);
 
+  // Flag mixed trips BEFORE strict parsing: a page that fails to parse
+  // (e.g. an unreadable totals table) used to surface its own error and
+  // hide the fact that the upload mixes two trips (46071 Trip Details +
+  // 002334 Crew Access, Dec 10, 2026 — reported as "couldn't read" when
+  // the real problem was separate trips). Compare the trip number each
+  // chunk claims — the first "Trip Id:" on a Trip Details page, the
+  // header trip number on a Crew Access piece — and reject the upload
+  // as different trips when they disagree. Pieces without a readable
+  // number don't vote; a single-chunk upload never reaches this check.
+  const claimedTripIds = new Set<string>();
+  for (const t of cleaned) {
+    const id = TRIP_DETAILS_RE.test(t)
+      ? t.match(/Trip\s*[iI]d:\s*(\d{4,6})/)?.[1]
+      : t.match(/Trip(?!\s*Pool)[^0-9]{0,40}?(\d{4,6})/)?.[1];
+    if (id) claimedTripIds.add(id);
+  }
+  if (claimedTripIds.size > 1) {
+    throw new Error(
+      `These screenshots are for different trips (${[...claimedTripIds].join(' and ')}) — upload screenshots of the same trip.`,
+    );
+  }
+
   const detailsTexts = cleaned.filter((t) => TRIP_DETAILS_RE.test(t));
   const crewTexts = cleaned.filter((t) => !TRIP_DETAILS_RE.test(t));
 
