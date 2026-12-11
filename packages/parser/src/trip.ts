@@ -589,12 +589,12 @@ function parseFormat1(text: string): ParsedTrip {
   }
   if (groundDelayMinutes > 0) {
     warnings.push(
-      `Ground delay ${groundDelayMinutes} mins is estimated from ETD badges — check the minutes against Rainmaker. Delay pay is automatic; per the Rainmaker query guide you don't need to submit a query for delays.`,
+      `Ground delay ${fmtMinutes(groundDelayMinutes)}, estimated from the delay badge — check it against Rainmaker. Delay pay is automatic, no query needed.`,
     );
   }
   if (strandedMinutes > 0) {
     warnings.push(
-      `Stranded ${strandedMinutes} mins is estimated from ETD badges — check the minutes against the roster. Stranded pay shows in Rainmaker as absence code "SR": wait a day or two after the trip, open all pay buckets, and if it's missing submit one Inflight – Other TFP Discrepancies query by the 10th of next month.`,
+      `Stranded ${fmtMinutes(strandedMinutes)} (from the delay badge — double-check it against the roster). It shows in Rainmaker as "SR": wait a day or two, check your pay buckets, and ask for it if it's missing (Inflight – Other TFP Discrepancies, by the 10th of next month).`,
     );
   }
 
@@ -1116,10 +1116,10 @@ function parseFormat2(text: string): ParsedTrip {
     }
     if (computedSits > sitTfp) {
       derivation.push(
-        `Ground times show ${computedSits} sits (§21.T, over 2:00 between flights in one duty period: ${longGrounds.join(', ')}) but the Trip Summary prints ${sitTfp} — the missing sit${computedSits - sitTfp === 1 ? '' : 's'} should be requested in Rainmaker.`,
+        `Ground times show ${computedSits} sits (§21.T — over 2:00 between flights in one duty period: ${longGrounds.join(', ')}), but the Trip Summary prints ${sitTfp}.`,
       );
       warnings.push(
-        `The Trip Summary prints ${sitTfp} sit${sitTfp === 1 ? '' : 's'} but the ground times show ${computedSits} (${longGrounds.join(', ')}) — the missing sit is owed under §21.T. Request it in Rainmaker (one Inflight – Other TFP Discrepancies query, by the 10th of next month).`,
+        `Roster shows ${sitTfp} sit${sitTfp === 1 ? '' : 's'}, but the ground times add up to ${computedSits} (${longGrounds.join(', ')}). Ask for the missing ${computedSits - sitTfp === 1 ? 'sit' : 'sits'} in Rainmaker (Inflight – Other TFP Discrepancies, by the 10th of next month).`,
       );
       sitTfp = computedSits;
     }
@@ -1401,14 +1401,14 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
   const groundDelayMinutes = crew.groundDelayMinutes ?? 0;
   if (groundDelayMinutes > 0) {
     derivation.push(
-      `Ground delay ${groundDelayMinutes} mins estimated from Crew Access ETD badges — check against Rainmaker.`,
+      `Ground delay ${fmtMinutes(groundDelayMinutes)} from the Crew Access delay badge — check against Rainmaker.`,
     );
   }
   const strandedMinutes = crew.strandedMinutes ?? 0;
   const strandedSitReductionTfp = crew.strandedSitReductionTfp ?? 0;
   if (strandedMinutes > 0) {
     derivation.push(
-      `Stranded ${strandedMinutes} mins from Crew Access ETD badges (§21.N) — in Rainmaker it shows as absence code "SR"; if it's missing a day or two after the trip, submit one Inflight – Other TFP Discrepancies query by the 10th of next month${strandedSitReductionTfp > 0 ? `; minus ${strandedSitReductionTfp} TFP for the sit already paid for this wait` : ''}.`,
+      `Stranded ${fmtMinutes(strandedMinutes)} from the Crew Access delay badge (§21.N) — in Rainmaker it shows as "SR"; if it's missing a day or two after the trip, ask for it (Inflight – Other TFP Discrepancies, by the 10th of next month)${strandedSitReductionTfp > 0 ? `; minus ${strandedSitReductionTfp} TFP for the sit already paid for this wait` : ''}.`,
     );
   }
 
