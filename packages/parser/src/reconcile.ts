@@ -423,7 +423,7 @@ export function reconcilePaystub(
         ? `Match — payroll itemizes the MPR top-up separately (${fmtCents(st.mprCents)}) while the projection folds it into base pay; both agree at ${fmtCents(st.mprCents)}. ` +
           `Note: the projected figure is derived from premium trips only (base TFP − premium-base TFP). An MPR top-up inside a straight-time (1.0x) trip cannot be separated from flown TFP, so it stays inside the 1.0x Trip Pay row.`
         : `Payroll itemizes MPR top-ups separately (Duty Period Minimum, ADPG, MSM, EOR — ${fmtCents(st.mprCents)} on the stub) while the projection folds them into base pay (${fmtCents(proj.mprCents)} projected). ` +
-          `A negative MPR line is an adjustment/reversal, not an error. The projected figure is derived from premium trips only; an MPR top-up inside a straight-time (1.0x) trip stays inside the 1.0x Trip Pay row — check the trip rosters if this row differs.`,
+          `A negative MPR line is an adjustment/reversal, not an error. The projected figure is derived from premium trips only; an MPR top-up inside a straight-time (1.0x) trip stays inside the 1.0x Trip Pay row — check the trips if this row differs.`,
     ),
   );
 

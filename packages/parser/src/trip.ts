@@ -597,7 +597,7 @@ function parseFormat1(text: string): ParsedTrip {
   if (strandedMinutes > 0) {
     const where = strandedStations.length > 0 ? ` in ${strandedStations.join(' and ')}` : '';
     warnings.push(
-      `Stranded ${fmtMinutes(strandedMinutes)}${where} — check it against the roster. In Rainmaker it shows as "SR"; if it's not there in a day or two, ask for it (Inflight – Other TFP Discrepancies, by the 10th of next month).`,
+      `Stranded ${fmtMinutes(strandedMinutes)}${where} — check it against Rainmaker (GdDly). It pays as "SR"; if it's not there in a day or two, ask for it (Inflight – Other TFP Discrepancies, by the 10th of next month).`,
     );
   }
 
@@ -846,7 +846,7 @@ function parseFormat2(text: string): ParsedTrip {
 
   const tripMatch = text.match(/Trip\s*\w{0,3}:\s*[a-z]?(\d{4,6})/i);
   if (!tripMatch) {
-    throw new Error('Could not read this roster: trip number not found.');
+    throw new Error('Could not read this Trip Details page: trip number not found.');
   }
   const tripNumber = tripMatch[1];
 
@@ -931,7 +931,7 @@ function parseFormat2(text: string): ParsedTrip {
     if (l.to.length < 3 && i + 1 < legs.length) l.to = legs[i + 1].from;
   });
   if (legs.length === 0) {
-    throw new Error('Could not read this roster: no flight rows found.');
+    throw new Error('Could not read this Trip Details page: no flight rows found.');
   }
   if (!tripDate) tripDate = isoDate(year, 0, 1);
 
@@ -985,11 +985,11 @@ function parseFormat2(text: string): ParsedTrip {
   const tafbMinutes =
     tafbMatch !== null ? Number(tafbMatch[1]) * 60 + Number(tafbMatch[2]) : null;
   if (tafbMinutes === null) {
-    throw new Error('Could not read this roster: TAFB not found in the Trip Summary.');
+    throw new Error('Could not read this Trip Details page: TAFB not found in the Trip Summary.');
   }
 
   if (subtotalTfp === null || headlineTfp === null) {
-    throw new Error('Could not read this roster: Trip Summary totals not found.');
+    throw new Error('Could not read this Trip Details page: Trip Summary totals not found.');
   }
   const baseTfp = roundTfp(subtotalTfp);
 
@@ -997,7 +997,7 @@ function parseFormat2(text: string): ParsedTrip {
   const check = roundTfp(subtotalTfp + sitTfp + boardingTfp);
   if (Math.abs(check - headlineTfp) > 0.05) {
     warnings.push(
-      `Roster totals do not reconcile (subtotal ${subtotalTfp} + sit ${sitTfp} + boarding ${boardingTfp} = ${check}, but Total CR/TFP prints ${headlineTfp}) — check the Trip Summary figures.`,
+      `The Trip Summary totals don't add up (subtotal ${subtotalTfp} + sit ${sitTfp} + boarding ${boardingTfp} = ${check}, but Total CR/TFP prints ${headlineTfp}) — check the Trip Summary figures.`,
     );
   }
 
@@ -1122,7 +1122,7 @@ function parseFormat2(text: string): ParsedTrip {
         `Ground times show ${computedSits} sits (§21.T — over 2:00 between flights in one duty period: ${longGrounds.join(', ')}), but the Trip Summary prints ${sitTfp}.`,
       );
       warnings.push(
-        `Roster shows ${sitTfp} sit${sitTfp === 1 ? '' : 's'}, but the ground times add up to ${computedSits} (${longGrounds.join(', ')}). Ask for the missing ${computedSits - sitTfp === 1 ? 'sit' : 'sits'} in Rainmaker (Inflight – Other TFP Discrepancies, by the 10th of next month).`,
+        `Trip Details shows ${sitTfp} sit${sitTfp === 1 ? '' : 's'}, but the ground times add up to ${computedSits} (${longGrounds.join(', ')}). Ask for the missing ${computedSits - sitTfp === 1 ? 'sit' : 'sits'} in Rainmaker (Inflight – Other TFP Discrepancies, by the 10th of next month).`,
       );
       sitTfp = computedSits;
     }
