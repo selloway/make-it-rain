@@ -335,7 +335,7 @@ describe('Trip 37137 — Dec 11–12, 2026, jammed leg date range', () => {
     expect(parsed.legs[0].blockMinutes).toBe(395);
     expect(parsed.boardings).toBe(1);
     expect(parsed.baseTfp).toBe(14.7);
-    expect(parsed.dutyMinutes).toBe(350);
+    expect(parsed.dutyMinutes).toBe(470); // 5:50 local-clock + 2:00 SEA→HNL time-zone correction = true 7:50 duty
     expect(parsed.tafbMinutes).toBe(2159);
     expect(parsed.tripDays).toBe(2);
   });
@@ -350,6 +350,21 @@ describe('Trip 37137 — Dec 11–12, 2026, jammed leg date range', () => {
     // but duty/block/boardings now exist for Scout's per-duty stats.
     const parsed = parseTripText(TRIP_37137_FORMAT1);
     expect(calculateTripPay({ ...parsed, rate: 43.78 }).total).toBe(766.21);
+  });
+});
+
+describe('Duty time-zone correction — Crew Access local-clock duty', () => {
+  it('corrects 002334 Dec 6 duty to Rainmaker 19:17 (SEA→ANC +1:00)', () => {
+    // The fixture ends after the Dec 8 ANC→SEA leg, so the total is
+    // Dec 6 (19:17, matches Rainmaker DTYHR) + truncated Dec 8 (4:28,
+    // ANC→SEA only — the SEA→SJC leg is not in the fixture).
+    const parsed = parseTripText(TRIP_002334_FORMAT1);
+    expect(parsed.dutyMinutes).toBe(1425);
+  });
+
+  it('leaves same-time-zone duty untouched (40033 ANC/FAI)', () => {
+    const parsed = parseTripText(TRIP_40033_FORMAT1);
+    expect(parsed.dutyMinutes).toBe(645);
   });
 });
 

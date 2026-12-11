@@ -39,6 +39,7 @@ import {
   roundTfp,
 } from './numbers.js';
 import type { ParsedLeg, ParsedTrip } from './types.js';
+import { utcOffsetMinutes } from './timezones.js';
 
 const MONTH_RE = '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
 const TIME_RANGE_RE = new RegExp(
@@ -451,6 +452,12 @@ function parseFormat1(text: string): ParsedTrip {
   });
 
   // Duty time: report (header/layover-end) to last arrival each period.
+  // Local-clock math undercounts duty when a period crosses time zones
+  // (SEA→HNL reads 4:35 for a 6:35 leg), so each period is corrected by
+  // (offset at the report station − offset at the release station),
+  // with deadhead legs corrected the same way — deadhead time counts
+  // toward neither duty nor the correction. Unknown stations → no
+  // correction for that period, never a partial one.
   let dutyMinutes: number | null = null;
   dutyGroups.forEach((group, gi) => {
     const first = group[0];
@@ -460,7 +467,17 @@ function parseFormat1(text: string): ParsedTrip {
     const dhMinutes = group
       .filter((g) => g.leg.isDeadhead && g.startAbs !== null && g.endAbs !== null)
       .reduce((sum, g) => sum + ((g.endAbs as number) - (g.startAbs as number)), 0);
-    dutyMinutes = (dutyMinutes ?? 0) + Math.max(0, last.endAbs + 15 - start - dhMinutes);
+    let tzShift = 0;
+    const offFrom = utcOffsetMinutes(first.leg.from, first.startAbs);
+    const offTo = utcOffsetMinutes(last.leg.to, last.endAbs);
+    if (offFrom !== null && offTo !== null) tzShift += offFrom - offTo;
+    for (const g of group) {
+      if (!g.leg.isDeadhead) continue;
+      const dhFrom = utcOffsetMinutes(g.leg.from, g.startAbs);
+      const dhTo = utcOffsetMinutes(g.leg.to, g.endAbs);
+      if (dhFrom !== null && dhTo !== null) tzShift -= dhFrom - dhTo;
+    }
+    dutyMinutes = (dutyMinutes ?? 0) + Math.max(0, last.endAbs + 15 - start - dhMinutes + tzShift);
   });
   // Deadhead-only trip (e.g. surface DH home): no duty period.
   if (legs.length > 0 && legs.every((l) => l.isDeadhead)) dutyMinutes = null;
