@@ -184,6 +184,16 @@ describe('Trip 002334 — Dec 6–10, 2026, IROPS over-duty (Rainmaker ground tr
     expect(parsed.warnings.join(' ')).toMatch(/08 Dec SEA 2:45/);
   });
 
+  it('derives every overnight for a multi-night trip (Trip Details and merged)', () => {
+    // 002334 is 5 days with three overnights: Dec 6 ends in ANC, Dec 8
+    // in SJC, Dec 9 in EWR. The Scout title joins them ("ANC · SJC ·
+    // EWR"), same as a 3-overnight trip like 40200 (AUS · DEN · JNU).
+    const f2 = parseTripText(TRIP_002334_FORMAT2);
+    expect(f2.layovers).toEqual(['ANC', 'SJC', 'EWR']);
+    const merged = parseTripTexts([TRIP_002334_FORMAT1, TRIP_002334_FORMAT2]);
+    expect(merged.layovers).toEqual(['ANC', 'SJC', 'EWR']);
+  });
+
   it('prices over-duty: Dec 6 duty 19:17, JNU–ANC 1.8 TFP at 3.0x (§8.F)', () => {
     const parsed = parseTripText(TRIP_002334_FORMAT2);
     expect(parsed.premiumMultiplier).toBe(3);
