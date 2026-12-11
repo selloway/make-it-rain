@@ -66,14 +66,11 @@ function formToTripInput(form: TripForm, rate: number): TripInput {
     premiumSegments: form.premiumSegments.length > 0 ? form.premiumSegments : undefined,
     aPayTfp: form.aPayTfp,
     intlTfp: form.intlTfp,
-    // Reserve premium (§11.G.2): the flag covers the whole trip — when
-    // it is on and no override is entered, price it on the whole trip's
-    // flown TFP (base minus MPR top-up, which isn't flown). The field
-    // is only an override for a partial-reserve / APSB trip.
+    // Reserve premium (§11.G.2): the flag covers the whole trip —
+    // there is no partial-reserve trip. When it is on, price it on the
+    // whole trip's flown TFP (base minus MPR top-up, which isn't flown).
     reserveFlownTfp: form.reserveOn
-      ? (form.reserveFlownTfp > 0
-          ? form.reserveFlownTfp
-          : Math.max(0, Math.round((form.baseTfp - form.mprTopUpTfp) * 10) / 10))
+      ? Math.max(0, Math.round((form.baseTfp - form.mprTopUpTfp) * 10) / 10)
       : 0,
     blockDelayMinutes: form.blockDelayMinutes,
     groundDelayMinutes: form.groundDelayMinutes,
@@ -890,19 +887,6 @@ export default function CurrentMonth(props: CurrentMonthProps) {
               aria-label="Reserve premium applies"
             />
           </div>
-          {form.reserveOn ? (
-            <div className="field mt-8">
-              <label>TFP flown on reserve (APSB / flown) — only if part of the trip was on reserve</label>
-              <input
-                className="input"
-                type="number"
-                step="0.1"
-                value={form.reserveFlownTfp || ''}
-                placeholder={String(flownTfp(form))}
-                onChange={(e) => set('reserveFlownTfp', Number(e.target.value))}
-              />
-            </div>
-          ) : null}
 
           <div className="toggle-row">
             <div>
