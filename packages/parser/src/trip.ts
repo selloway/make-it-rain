@@ -569,6 +569,18 @@ function parseFormat1(text: string): ParsedTrip {
       } else {
         groundDelayMinutes += excess;
         delayNotes.push(`${etdText} — ground-delay excess (§21.J)`);
+        // Ambiguous case, verified against the 2025–2028 CBA Dec 10:
+        // §21.J.3.e literally entitles ground delay here, but §21.N's
+        // stranding definition ("unable to fly their sequence as
+        // scheduled for more than 2:00") literally covers it too, and
+        // nothing in the text settles a first-flight-of-duty-period
+        // delay after a layover. Priced as ground delay; flag it so the
+        // FA checks Rainmaker/payroll instead of trusting the guess.
+        if (i === 0 && excess > 120 && leg.from && homebase && leg.from !== homebase) {
+          warnings.push(
+            `A ${fmtMinutes(excess)} delay on the first flight of a duty period away from base (${leg.from}) is priced here as ground delay (§21.J.3.e), but the contract's stranded-pay definition (§21.N) could cover it too — the text doesn't settle it. Check Rainmaker/payroll before trusting this one.`,
+          );
+        }
       }
     }
   }
