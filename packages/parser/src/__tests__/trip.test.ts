@@ -10,6 +10,7 @@ import { parseTripText, parseTripTexts } from '../trip.js';
 import {
   TRIP_011397_FORMAT1,
   TRIP_011397_FORMAT2,
+  TRIP_002334_FORMAT2,
   TRIP_30030_FORMAT1,
   TRIP_30030_FORMAT1_OCR_NOISE,
   TRIP_30030_FORMAT2,
@@ -155,6 +156,32 @@ describe('Trip 011397 — Nov 23–24, 2026, 2x, declined deadheads (spec)', () 
     const parsed = parseTripText(TRIP_011397_FORMAT2);
     const result = calculateTripPay({ ...parsed, rate: RATE_NOV_2026, premiumMultiplier: 2 });
     expect(result.total).not.toBe(1100.82);
+  });
+});
+
+describe('Trip 002334 — Dec 6–10, 2026, IROPS over-duty (Rainmaker ground truth)', () => {
+  it('reads 2 sits (not 20) and 38.1 TFP from decimal-drop roster OCR', () => {
+    const parsed = parseTripText(TRIP_002334_FORMAT2);
+    expect(parsed.tripNumber).toBe('002334');
+    expect(parsed.headlineTfp).toBe(38.1);
+    expect(parsed.baseTfp).toBe(31.1);
+    expect(parsed.sits).toBe(2);
+    expect(parsed.sitTfp).toBe(2);
+    expect(parsed.boardings).toBe(10);
+    expect(parsed.boardingTfp).toBe(5);
+    expect(parsed.legs.length).toBe(10);
+    expect(parsed.mprTopUpTfp).toBe(4);
+    expect(parsed.derivation.join(' ')).toMatch(/EOR/);
+  });
+
+  it('prices over-duty: Dec 6 duty 19:17, JNU–ANC 1.8 TFP at 3.0x (§8.F)', () => {
+    const parsed = parseTripText(TRIP_002334_FORMAT2);
+    expect(parsed.premiumMultiplier).toBe(3);
+    expect(parsed.premiumBaseTfp).toBe(1.8);
+    const result = calculateTripPay({ ...parsed, rate: 61.44 });
+    expect(result.total).toBe(2975.54);
+    const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));
+    expect(byLabel['3x premium']).toBe(221.18);
   });
 });
 

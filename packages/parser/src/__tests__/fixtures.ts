@@ -220,3 +220,48 @@ Description Rate Current Hours Current Earnings YTD Hours YTD Earnings
 TOTAL: 0.00 0.00 -1.00 -122.32
 TOTAL GROSS FED TAXABLE GROSS TOTAL TAXES TOTAL DEDUCTIONS NET PAY
 Current 0.00 0.00 0.00 0.00 0.00`;
+
+// Trip 002334 roster — Sera's Dec 10, 2026 test case (friend's trip, step 11).
+// Decimal-drop OCR throughout: Sit Pay 2.0 reads '20', leg credit 1.8 reads
+// '18', total 38.1 reads '381'. Ground truth from Rainmaker the same day:
+// Dec 6 duty 19:17, JNU-ANC 1.8 TFP at 3.0x (Trp30 1.80), GdDly 09:06.
+// Dec 7 is a full free day, so the 4.0 gap between leg credits (27.1) and
+// the 31.1 subtotal is EOR (§21.D.2).
+export const TRIP_002334_FORMAT2 = `Roster Trip Information Alaska
+Date: 06Dec2026 AIRLINES
+Trip Id: 002334
+Operates: Only on Sun 06Dec2026 Duty Summary Trip Summary
+Day Flight Departure-Arrival Start End Block A/C Cnx PNR CR/TFP
+Duty start 06:00 Duty: 19:17 Pos: FA
+06Dec 065 SEA-KTN 06:52 07:51 01:59 73W 01:00 21/21A Block: 05:32 Homebase: SEA
+06Dec 065 KTN-WRG 08:51 09:45 00:54 73W 00:32 1.0/1.0A Rest: 24:39 Duty Time: 47:13
+06Dec 065 WRG-PSG 10:17 10:37 00:20 73W 01:02 1.0/1.0A Subtotal CR/TFP: 6.9/6.9A Block Time: 24:50
+06Dec 065 PSG-JNU 11:39 12:17 00:38 73W 10:04 1.0/1.0A Sit Pay: 1.0/1.0 Subtotal CR/TFP: 31.1/31.1A
+06Dec 065 JNU-ANC 22:21 00:02 01:41 73W 18/18A Boarding Pay: 0.0/2.5 Sit Pay: 20/20
+Duty end 00:17 Total CR/TFP: 7.9/10.4 Boarding Pay: 0.0/5.0
+Total CR/TFP: 33.1/381
+Hotel Captain Cook (907) 276-6000 Trip Days: 5
+BAC Limousine and Bus Service (907) 222-2600 TAFB: 103:15
+Training Tag:
+Duty start 00:56 Duty: 09:26
+08Dec 098 ANC-SEA 01:40 06:09 03:29 73W* 02:45 4.0/4.0A Block: 05:42
+08Dec 283 SEA-SC 08:54 11:07 02:13 8CE 21/21A Rest: 19:13
+Duty end 11:22 Subtotal CR/TFP: 6.1/6.1A
+Sit Pay: 0.0/0.0
+Marriott San Jose (408) 280-1300 Boarding Pay: 0.0/1.0
+Allied Crew Transport S)C 888-603-0141 Total CR/TFP: 6.1/71
+Duty start 06:35 Duty: 10:30
+09Dec 691 SJC-LAX 07:21 08:48 01:27 9CN* 02:02 1.2/1.2A Block: 07:27
+09Dec 290 LAX-EWR 10:50 19:50 06:00 8CN 6.5/6.5A Rest: 12:10
+Duty end 20:05 Subtotal CR/TFP: 7.7/77A
+Sit Pay: 1.0/1.0
+Hilton Newark Airport EWR (908) 351-3900 Boarding Pay: 0.0/1.0
+JE Limo LLC EWR (718) 600-7910 Total CR/TFP: 8.71/97
+Duty start 08:15 Duty: 08:00
+10Dec 373 EWR-SEA 09:51 13:00 06:09 9CN 6.4/6.4A Block: 06:09
+Duty end 13:15 Rest: -
+Subtotal CR/TFP: 6.4/6.4A
+Sit Pay: 0.0/0.0
+Boarding Pay: 0.07/05
+Total CR/TFP: 64/69
+Created 10Dec2026 15:48 (SEA) by 1055201 1(2)`;

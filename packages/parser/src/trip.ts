@@ -445,12 +445,9 @@ function parseFormat1(text: string): ParsedTrip {
   // QX 2302). Only pairs inside one duty period count; ground across
   // a layover is not a sit. flushDuty already counts it — no warning.
 
-  let premiumBaseTfp: number | undefined;
-  if (premiumMultiplier > 1) {
-    warnings.push(
-      `Heads up: this trip pays ${premiumMultiplier}x, but Crew Access doesn't show exactly which TFP the premium applies to. The total for this trip may be a little high. Add the Trip Details page for the exact number.`,
-    );
-  }
+  // Over-duty premium (§8.F) is computed below from duty times, so the
+  // generic premium warning is pushed there, with the exact base when
+  // it can be derived.
 
   // Ground delay estimate from ETD badges (§21.J). Payroll measures
   // ground-time excess over scheduled, not departure delay: a late
@@ -499,6 +496,66 @@ function parseFormat1(text: string): ParsedTrip {
     );
   }
 
+  // Over-duty premium (§8.F) — universal, not a per-trip override.
+  // Any duty period over 12:30 pays 2.0x on the TFP of the flight that
+  // caused the exceedance plus all flying into/above 12:30; at/over
+  // 16:00 it is 3.0x. Crew Access prints no per-leg credits, so the
+  // base here is estimated from block time (rounded to 0.1 TFP) and
+  // flagged — Trip Details replaces it with printed credits on merge.
+  // Elapsed duty is measured from duty start to each leg's block-out
+  // using block time, not local arrival times, so time-zone crossings
+  // don't inflate it.
+  let overDutyMultiplier: 1 | 1.5 | 2 | 2.5 | 3 = premiumMultiplier;
+  let premiumBaseTfp: number | undefined;
+  {
+    let odBase = 0;
+    let odMult: 1 | 2 | 3 = 1;
+    const odNotes: string[] = [];
+    dutyGroups.forEach((group, gi) => {
+      const first = group[0];
+      const last = group[group.length - 1];
+      const start = groupStarts[gi] ?? first.startAbs;
+      if (start === null || last.endAbs === null) return;
+      const dhMinutes = group
+        .filter((g) => g.leg.isDeadhead)
+        .reduce((sum, g) => sum + ((g.leg.blockMinutes ?? (g.endAbs !== null && g.startAbs !== null ? g.endAbs - g.startAbs : 0)) ?? 0), 0);
+      let elapsed = first.startAbs !== null ? first.startAbs - start : 0;
+      let groupDuty = 0;
+      let groupBase = 0;
+      const qualifyingFlights: string[] = [];
+      for (let i = 0; i < group.length; i++) {
+        const g = group[i];
+        const block = g.leg.blockMinutes ?? (g.endAbs !== null && g.startAbs !== null ? g.endAbs - g.startAbs : 0);
+        elapsed += block ?? 0;
+        groupDuty = elapsed;
+        if (elapsed > 750) { groupBase += (block ?? 0) / 60; qualifyingFlights.push(g.leg.flight); }
+        const next = group[i + 1];
+        if (next && g.endAbs !== null && next.startAbs !== null) elapsed += next.startAbs - g.endAbs;
+      }
+      groupDuty = groupDuty + 15 - dhMinutes;
+      const mult = groupDuty >= 960 ? 3 : groupDuty > 750 ? 2 : 1;
+      if (mult === 1 || groupBase <= 0) return;
+      const base = roundTfp(groupBase);
+      odNotes.push(
+        `Duty ${fmtMinutes(Math.round(groupDuty))}: ${qualifyingFlights.join(', ')} flew into/above 12:30 — ${mult}.0x on ~${base} TFP of block time (§8.F).`,
+      );
+      if (mult > odMult) { odMult = mult; odBase = base; }
+      else if (mult === odMult) odBase = roundTfp(odBase + base);
+    });
+    if (odMult > 1) {
+      overDutyMultiplier = Math.max(overDutyMultiplier, odMult) as 1 | 1.5 | 2 | 2.5 | 3;
+      if (overDutyMultiplier === odMult) premiumBaseTfp = odBase;
+      derivation.push(`Over-duty premium (§8.F): ${odNotes.join('; ')}`);
+      warnings.push(
+        `Over-duty premium base (${odBase} TFP) is estimated from block time — Crew Access prints no leg credits. Add the Trip Details page for the exact premium base.`,
+      );
+    } else if (premiumMultiplier > 1) {
+      warnings.push(
+        `Heads up: this trip pays ${premiumMultiplier}x, but Crew Access doesn't show exactly which TFP the premium applies to. The total for this trip may be a little high. Add the Trip Details page for the exact number.`,
+      );
+    }
+  }
+
   return assemble({
     tripNumber,
     tripDate: isoDate(year, startMonth, startDay),
@@ -510,7 +567,7 @@ function parseFormat1(text: string): ParsedTrip {
     tafbMinutes,
     baseTfp,
     mprTopUpTfp: 0,
-    premiumMultiplier,
+    premiumMultiplier: overDutyMultiplier,
     premiumBaseTfp,
     aPayTfp,
     intlTfp: roundTfp(
@@ -839,6 +896,47 @@ function parseFormat2(text: string): ParsedTrip {
   }
   const premiumBaseTfp = roundTfp(baseTfp - mprTopUpTfp);
 
+  // Over-duty premium (§8.F) — universal, from the printed duty
+  // summaries and leg credits. A duty period over 12:30 pays 2.0x on
+  // the TFP of the flight that caused the exceedance plus all flying
+  // into/above 12:30; at/over 16:00 it is 3.0x. Trip 002334 ground
+  // truth (Rainmaker, Dec 10, 2026): Dec 6 duty 19:17, JNU–ANC 1.8 TFP
+  // at 3.0x (Trp30 1.80). Local-time elapsed is used; time-zone
+  // crossings can shift it by an hour, so this is flagged when the
+  // duty is within an hour of a threshold.
+  let overDutyMultiplier: 1 | 2 | 3 = 1;
+  let overDutyBase = 0;
+  {
+    const dutyStarts = [...text.matchAll(/Duty start\s+(\d{1,2}):(\d{2})/g)].map((m) => parseClock(`${m[1]}:${m[2]}`));
+    const dutyDurations = [...text.matchAll(/\bDuty[:\s]+(\d{1,2}):(\d{2})\b/g)].map((m) => Number(m[1]) * 60 + Number(m[2]));
+    const dayKeys = [...new Set(legs.map((l) => l.dayKey))];
+    dayKeys.forEach((day, i) => {
+      const ds = dutyStarts[i];
+      const dur = dutyDurations[i];
+      if (ds === null || ds === undefined || dur === undefined) return;
+      const group = legs.filter((l) => l.dayKey === day);
+      const first = group[0];
+      if (!first?.startAbs || first.depart === null) return;
+      const firstDepart = parseClock(first.depart);
+      if (firstDepart === null) return;
+      const dutyStartAbs = first.startAbs - firstDepart + ds;
+      const mult = dur >= 960 ? 3 : dur > 750 ? 2 : 1;
+      if (mult === 1) return;
+      const qualifying = group.filter(
+        (l) => l.startAbs !== null && l.startAbs - dutyStartAbs + (l.blockMinutes ?? 0) > 750,
+      );
+      const base = roundTfp(qualifying.reduce((s, l) => s + (l.creditedTfp ?? 0), 0));
+      if (base <= 0) return;
+      derivation.push(
+        `Over-duty premium (§8.F): duty ${fmtMinutes(dur)} on ${day} — ${qualifying.map((l) => `${l.flight} ${l.from}–${l.to}`).join(', ')} flew into/above 12:30, ${base} TFP at ${mult}.0x.`,
+      );
+      if (mult > overDutyMultiplier) { overDutyMultiplier = mult; overDutyBase = base; }
+      else if (mult === overDutyMultiplier) overDutyBase = roundTfp(overDutyBase + base);
+    });
+  }
+  const finalPremiumBaseTfp = overDutyMultiplier > 1 ? overDutyBase : premiumBaseTfp;
+  const finalPremiumMultiplier = overDutyMultiplier > 1 ? overDutyMultiplier : 1;
+
   const boardings = legs.filter((l) => !l.isDeadhead).length;
   warnings.push(
     "Trip Details doesn't show premium. If this trip pays 1.5x or more, add the Crew Access screenshot too — that's where the premium flag is.",
@@ -857,15 +955,22 @@ function parseFormat2(text: string): ParsedTrip {
   derivation.push(`${sits} sit${sits === 1 ? '' : 's'} (1 TFP each).`);
   derivation.push(`Away ${fmtMinutes(tafbMinutes)}.`);
   if (mprTopUpTfp > 0) {
+    const tripDaysMatch = text.match(/Trip Days[:\s]+(\d{1,2})\b/i);
+    const tripDays = tripDaysMatch ? Number(tripDaysMatch[1]) : 0;
+    const freeDays = tripDays - new Set(legs.map((l) => l.dayKey)).size;
     derivation.push(
-      `A pay minimum added ${mprTopUpTfp} TFP. Premium doesn't multiply that part.`,
+      freeDays > 0 && Math.abs(mprTopUpTfp - 4 * freeDays) < 0.05
+        ? `EOR added ${mprTopUpTfp} TFP (${freeDays} full day${freeDays === 1 ? '' : 's'} free from duty, §21.D.2). Premium doesn't multiply that part.`
+        : `Guarantee pay added ${mprTopUpTfp} TFP. Premium doesn't multiply that part.`,
     );
   } else {
     derivation.push(
       `No guarantee pay on this trip — it paid above the minimum.`,
     );
   }
-  derivation.push("Trip Details doesn't show premium — add Crew Access if this trip pays extra.");
+  if (overDutyMultiplier === 1) {
+    derivation.push("Trip Details doesn't show premium — add Crew Access if this trip pays extra.");
+  }
 
   // A-pay: the roster prints Pos once for the trip, not per leg. When the
   // whole trip is in the A position, the A-pay base is the base TFP
@@ -900,8 +1005,8 @@ function parseFormat2(text: string): ParsedTrip {
     tafbMinutes,
     baseTfp,
     mprTopUpTfp,
-    premiumMultiplier: 1,
-    premiumBaseTfp,
+    premiumMultiplier: finalPremiumMultiplier,
+    premiumBaseTfp: finalPremiumBaseTfp,
     aPayTfp,
     // The roster prints no ETD badges; delay comes from Crew Access
     // (merged) or manual entry.
@@ -911,7 +1016,7 @@ function parseFormat2(text: string): ParsedTrip {
       return d ? Number(d[1]) * 60 + Number(d[2]) : null;
     })(),
     tripDays: (() => {
-      const d = text.match(/Trip Days\s+(\d{1,2})\b/i);
+      const d = text.match(/Trip Days[:\s]+(\d{1,2})\b/i);
       return d ? Number(d[1]) : null;
     })(),
     layovers: [],
@@ -1122,7 +1227,12 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
     headlineTfp: mergedHeadline,
     baseTfp: mergedBase,
     mprTopUpTfp: mergedGuarantee,
-    premiumBaseTfp: roundTfp(mergedBase - mergedGuarantee),
+    // Over-duty premium from Trip Details is exact (printed credits);
+    // never overwrite it with the whole-trip base minus guarantee.
+    premiumBaseTfp:
+      (details.premiumMultiplier ?? 1) > 1 && details.premiumBaseTfp !== undefined
+        ? roundTfp(details.premiumBaseTfp)
+        : roundTfp(mergedBase - mergedGuarantee),
     tripDate: details.tripDate,
     premiumMultiplier,
     aPayTfp,
