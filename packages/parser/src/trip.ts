@@ -589,12 +589,12 @@ function parseFormat1(text: string): ParsedTrip {
   }
   if (groundDelayMinutes > 0) {
     warnings.push(
-      `Ground delay ${groundDelayMinutes} mins is estimated from ETD badges — payroll measures actual ground-time excess, so check the minutes against Rainmaker and correct them here if they differ.`,
+      `Ground delay ${groundDelayMinutes} mins is estimated from ETD badges — check the minutes against Rainmaker. Delay pay is automatic; per the Rainmaker query guide you don't need to submit a query for delays.`,
     );
   }
   if (strandedMinutes > 0) {
     warnings.push(
-      `Stranded ${strandedMinutes} mins is estimated from ETD badges — Rainmaker doesn't show stranded until it's requested, so check the minutes against the roster and correct them here if they differ.`,
+      `Stranded ${strandedMinutes} mins is estimated from ETD badges — check the minutes against the roster. Stranded pay shows in Rainmaker as absence code "SR": wait a day or two after the trip, open all pay buckets, and if it's missing submit one Inflight – Other TFP Discrepancies query by the 10th of next month.`,
     );
   }
 
@@ -1364,7 +1364,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
   const strandedSitReductionTfp = crew.strandedSitReductionTfp ?? 0;
   if (strandedMinutes > 0) {
     derivation.push(
-      `Stranded ${strandedMinutes} mins from Crew Access ETD badges (§21.N) — Rainmaker doesn't show stranded until it's requested${strandedSitReductionTfp > 0 ? `; minus ${strandedSitReductionTfp} TFP for the sit already paid for this wait` : ''}.`,
+      `Stranded ${strandedMinutes} mins from Crew Access ETD badges (§21.N) — in Rainmaker it shows as absence code "SR"; if it's missing a day or two after the trip, submit one Inflight – Other TFP Discrepancies query by the 10th of next month${strandedSitReductionTfp > 0 ? `; minus ${strandedSitReductionTfp} TFP for the sit already paid for this wait` : ''}.`,
     );
   }
 
