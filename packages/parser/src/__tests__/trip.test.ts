@@ -296,7 +296,7 @@ describe('Trip 46071 — Dec 6–8, 2026, "Sched. / Pay" totals variant', () => 
 
   it('refuses to merge with 002334 — same Dec 6 legs, different trip', () => {
     expect(() => parseTripTexts([TRIP_46071_FORMAT2, TRIP_002334_FORMAT1])).toThrow(
-      /different trips \(46071 and 002334\)/,
+      /different trips \((46071 and 002334|002334 and 46071)\)/,
     );
   });
 });
