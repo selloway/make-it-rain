@@ -297,3 +297,34 @@ ANC - Hotel Captain Cook
 Dec 08 01:40 - Dec 08 06:09
 AS 98 Pos AC Block
 ANC - SEA FA 73W 3:29h`;
+
+// Trip 46071 — Dec 6–8, 2026, Trip Details page (Sera's paste, Dec 10, 2026).
+// Same Dec 6–8 flying as 002334 but its own trip: 3 days, TAFB 48:24.
+// This page labels the totals "Sched. / Pay" instead of "CR/TFP" — the
+// variant the parser missed ("Trip Summary totals not found") — and its
+// Dec 8 boarding reads "00/05" (0.5 with the decimal dropped).
+export const TRIP_46071_FORMAT2 = `Trip Information Alaska
+Date: 06Dec2026 AIRLINES
+Trip Id: 46071
+Operates: Only on Sun 06Dec2026 Duty Summary Trip Summary
+Day Flight Departure-Arrival Start End Block A/C Cnx PNR CR/TFP
+Duty start 06:00 Duty: 19:17 Crew: 1FB 1FC
+06Dec 065 SEA-KTN 06:52 07:51 01:59 73W 01:00 21/21 Block: 05:32 Homebase: SEA
+06Dec 065 KTN-WRG 08:51 09:45 00:54 73W 00:32 1.0/1.0 Rest: 24:39 Duty Time: 23:45
+06Dec 065 WRG-PSG 10:17 10:37 00:20 73W 01:02 1.0/1.0 Subtotal Sched. / Pay: 6.9/6.9 Block Time: 09:01
+06Dec 065 PSG-JNU 11:39 12:17 00:38 73W 10:04 1.0/1.0 Sit Pay: 0.0/0.0 Subtotal Sched. / Pay: 149/149
+06Dec 065 JNU-ANC 22:21 00:02 01:41 73W 18/18 Boarding Pay: 0.0/2.5 Sit Pay: 0.0/0.0
+Duty end 00:17 Total Sched. / Pay: 6.9/9.4 Boarding Pay: 0.0/3.0
+Total Sched. / Pay: 149/179
+Hotel Captain Cook (907) 276-6000 Trip Days: 3
+BAC Limousine and Bus Service (907) 222-2600 TAFB: 48:24
+Training Tag:
+Duty start 00:56 Duty: 04:28
+08Dec 098 ANC-SEA 01:40 06:09 03:29 73W 40/40 Block: 03:29
+Duty end 06:24 Rest: -
+Subtotal Sched. / Pay: 40/40
+Sit Pay: 0.0/0.0
+Boarding Pay: 00/05
+Total Sched. / Pay: 40/45
+Crew on trip - (2)
+`;

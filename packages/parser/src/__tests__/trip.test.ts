@@ -16,6 +16,7 @@ import {
   TRIP_30030_FORMAT1_OCR_NOISE,
   TRIP_30030_FORMAT2,
   TRIP_40033_FORMAT1,
+  TRIP_46071_FORMAT2,
 } from './fixtures.js';
 
 const RATE_NOV_2026 = 43.78; // Yr 5 step rate, effective 2026-03-02
@@ -265,6 +266,38 @@ Created 07Dec2026 15:48 (SEA) by 1055201 1(2)`;
     expect(byLabel['3x premium']).toBe(221.18);
     expect(byLabel['2x premium']).toBe(399.36);
     expect(result.total).toBe(2273.4);
+  });
+});
+
+describe('Trip 46071 — Dec 6–8, 2026, "Sched. / Pay" totals variant', () => {
+  it('reads the totals when the page says Sched. / Pay instead of CR/TFP', () => {
+    const parsed = parseTripText(TRIP_46071_FORMAT2);
+    expect(parsed.tripNumber).toBe('46071');
+    expect(parsed.headlineTfp).toBe(17.9);
+    expect(parsed.baseTfp).toBe(14.9);
+    expect(parsed.legs.length).toBe(6);
+    expect(parsed.mprTopUpTfp).toBe(4);
+    expect(parsed.tafbMinutes).toBe(48 * 60 + 24);
+    // Dec 8 boarding "00/05" is 0.5 with the decimal dropped — not 5.
+    expect(parsed.boardingTfp).toBe(3);
+    expect(parsed.boardings).toBe(6);
+    // The page prints 0 sits, but the Dec 6 JNU 10:04 ground is a sit
+    // under §21.T — same as 002334's missed Dec 8 sit. Price it and flag it.
+    expect(parsed.sits).toBe(1);
+    expect(parsed.sitTfp).toBe(1);
+    expect(parsed.warnings.join(' ')).toMatch(/06 Dec JNU 10:04/);
+  });
+
+  it('prices over-duty: Dec 6 duty 19:17, JNU–ANC 1.8 TFP at 3.0x (§8.F)', () => {
+    const parsed = parseTripText(TRIP_46071_FORMAT2);
+    expect(parsed.premiumMultiplier).toBe(3);
+    expect(parsed.premiumBaseTfp).toBe(1.8);
+  });
+
+  it('refuses to merge with 002334 — same Dec 6 legs, different trip', () => {
+    expect(() => parseTripTexts([TRIP_46071_FORMAT2, TRIP_002334_FORMAT1])).toThrow(
+      /different trips \(46071 and 002334\)/,
+    );
   });
 });
 

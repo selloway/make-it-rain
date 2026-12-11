@@ -938,15 +938,24 @@ function parseFormat2(text: string): ParsedTrip {
   // Trip Summary totals. Several "Subtotal/Sit/Boarding/Total CR/TFP"
   // pairs appear (one per duty day + the trip). Trip values are sums of
   // the day values, all non-negative, so the trip value is the largest.
-  const pickTripValue = (label: string, second: boolean): number | null => {
-    const re = new RegExp(`${label}:\\s*([\\d.,]+)\\s*/\\s*([\\d.,]+)`, 'g');
+  // Some Trip Details pages label the same totals "Sched. / Pay"
+  // instead of "CR/TFP" (Trip 46071, Dec 10, 2026) — accept both.
+  const pickTripValue = (labels: string[], second: boolean): number | null => {
     const values: number[] = [];
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(text)) !== null) {
-      const tok = second ? m[2] : m[1];
-      let v = cleanNumber(tok);
-      if (v !== null && !tok.includes('.') && !tok.includes(',') && v >= 10) v = v / 10;
-      if (v !== null) values.push(v);
+    for (const label of labels) {
+      const re = new RegExp(`${label}:\\s*([\\d.,]+)\\s*/\\s*([\\d.,]+)`, 'g');
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(text)) !== null) {
+        const tok = second ? m[2] : m[1];
+        let v = cleanNumber(tok);
+        // Decimal-drop OCR: "149" is 14.9, and a leading-zero token
+        // like "05" is 0.5 — a true 5.0 never OCRs with a leading zero.
+        if (v !== null && !tok.includes('.') && !tok.includes(',')) {
+          if (/^0\d$/.test(tok)) v = Number(`0.${tok[1]}`);
+          else if (v >= 10) v = v / 10;
+        }
+        if (v !== null) values.push(v);
+      }
     }
     if (values.length === 0) return null;
     return Math.max(...values);
@@ -963,17 +972,17 @@ function parseFormat2(text: string): ParsedTrip {
     }
     return values;
   };
-  let subtotalTfp = pickTripValue('Subtotal CR/TFP', false);
+  let subtotalTfp = pickTripValue(['Subtotal CR/TFP', 'Subtotal Sched. / Pay'], false);
   const legCredits = roundTfp(legs.reduce((sum, l) => sum + (l.creditedTfp ?? 0), 0));
   if (subtotalTfp === null || Math.abs(subtotalTfp - legCredits) > 3) {
-    subtotalTfp = pickTripValue('Subtotal CR/TFP', true);
+    subtotalTfp = pickTripValue(['Subtotal CR/TFP', 'Subtotal Sched. / Pay'], true);
   }
-  const boardingTfp = pickTripValue('Boarding Pay', true) ?? 0;
-  let headlineTfp = pickTripValue('Total CR/TFP', true);
+  const boardingTfp = pickTripValue(['Boarding Pay'], true) ?? 0;
+  let headlineTfp = pickTripValue(['Total CR/TFP', 'Total Sched. / Pay'], true);
   // Sit Pay is printed per duty day AND as a trip total, and OCR often
   // drops its decimal (2.0 -> 20). Reconcile from the trip totals instead:
   // sit = total - subtotal - boarding. Prefer it when it is sensible.
-  const pickedSit = pickTripValue('Sit Pay', false) ?? 0;
+  const pickedSit = pickTripValue(['Sit Pay'], false) ?? 0;
   const reconciledSit = subtotalTfp !== null && headlineTfp !== null
     ? roundTfp(headlineTfp - subtotalTfp - boardingTfp) : null;
   let sitTfp = reconciledSit !== null && reconciledSit >= 0 && reconciledSit <= 10 ? reconciledSit : pickedSit;
