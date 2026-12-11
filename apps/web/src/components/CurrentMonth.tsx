@@ -66,7 +66,15 @@ function formToTripInput(form: TripForm, rate: number): TripInput {
     premiumSegments: form.premiumSegments.length > 0 ? form.premiumSegments : undefined,
     aPayTfp: form.aPayTfp,
     intlTfp: form.intlTfp,
-    reserveFlownTfp: form.reserveOn ? form.reserveFlownTfp : 0,
+    // Reserve premium (§11.G.2): the flag covers the whole trip — when
+    // it is on and no override is entered, price it on the whole trip's
+    // flown TFP (base minus MPR top-up, which isn't flown). The field
+    // is only an override for a partial-reserve / APSB trip.
+    reserveFlownTfp: form.reserveOn
+      ? (form.reserveFlownTfp > 0
+          ? form.reserveFlownTfp
+          : Math.max(0, Math.round((form.baseTfp - form.mprTopUpTfp) * 10) / 10))
+      : 0,
     blockDelayMinutes: form.blockDelayMinutes,
     groundDelayMinutes: form.groundDelayMinutes,
     strandedMinutes: form.strandedMinutes,
@@ -872,7 +880,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           <div className="toggle-row">
             <div>
               <div className="t-label">Reserve premium applies</div>
-              <div className="t-hint">Use when this trip was flown on a reserve day — $2.50 per TFP actually flown.</div>
+              <div className="t-hint">Use when this trip was flown on a reserve day — $2.50 per TFP actually flown, for the whole trip.</div>
             </div>
             <input
               type="checkbox"
@@ -884,12 +892,13 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           </div>
           {form.reserveOn ? (
             <div className="field mt-8">
-              <label>TFP flown on reserve (APSB / flown)</label>
+              <label>TFP flown on reserve (APSB / flown) — only if part of the trip was on reserve</label>
               <input
                 className="input"
                 type="number"
                 step="0.1"
-                value={form.reserveFlownTfp}
+                value={form.reserveFlownTfp || ''}
+                placeholder={String(flownTfp(form))}
                 onChange={(e) => set('reserveFlownTfp', Number(e.target.value))}
               />
             </div>
