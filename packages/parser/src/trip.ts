@@ -822,6 +822,8 @@ interface F2Leg extends ParsedLeg {
   startAbs: number | null;
   /** Printed Cnx: ground time after this leg, before the next flight. */
   groundMinutes: number | null;
+  /** Duty-period index, from the order of "Duty start" lines. */
+  dutyIdx: number;
 }
 
 function parseFormat2(text: string): ParsedTrip {
@@ -859,8 +861,10 @@ function parseFormat2(text: string): ParsedTrip {
   // or "23Nov FDHNN ANC-JNU 11:07 12:48 - - 1.8 / 1.8" or
   // "03Nov DH 423 GEG-SEA 16:40 17:55 - 39M* 02:28 AWAPMC 1.0 / 1.0".
   const legs: F2Leg[] = [];
+  let dutyIdx = 0;
   for (const rawLine of text.split('\n')) {
     const line = rawLine.trim();
+    if (/Duty start\s+\d{1,2}:\d{2}/.test(line)) dutyIdx += 1;
     const dayMatch = line.match(/^(\d{2})(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/);
     if (!dayMatch) continue;
     const tokens = line.split(/\s+/);
@@ -905,6 +909,7 @@ function parseFormat2(text: string): ParsedTrip {
       creditedTfp,
       dayKey,
       groundMinutes,
+      dutyIdx,
       startAbs: absoluteMinutes(
         year,
         MONTHS[dayMatch[2].toLowerCase()],
@@ -968,7 +973,7 @@ function parseFormat2(text: string): ParsedTrip {
   const pickedSit = pickTripValue('Sit Pay', false) ?? 0;
   const reconciledSit = subtotalTfp !== null && headlineTfp !== null
     ? roundTfp(headlineTfp - subtotalTfp - boardingTfp) : null;
-  const sitTfp = reconciledSit !== null && reconciledSit >= 0 && reconciledSit <= 10 ? reconciledSit : pickedSit;
+  let sitTfp = reconciledSit !== null && reconciledSit >= 0 && reconciledSit <= 10 ? reconciledSit : pickedSit;
 
   if (subtotalTfp !== null && headlineTfp !== null && Math.abs(subtotalTfp + sitTfp + boardingTfp - headlineTfp) > 0.05) {
     headlineTfp = roundTfp(subtotalTfp + sitTfp + boardingTfp);
@@ -1081,6 +1086,45 @@ function parseFormat2(text: string): ParsedTrip {
   warnings.push(
     "Trip Details doesn't show premium. If this trip pays 1.5x or more, add the Crew Access screenshot too — that's where the premium flag is.",
   );
+  // Contract check (§21.T): a sit is owed for scheduled or actual
+  // ground over 2:00 between flights in the same duty period — whether
+  // or not the Trip Summary prints it. Trip 002334 ground truth: the
+  // roster prints 2.0 sits but the Dec 8 SEA 2:45 ground is a third sit
+  // the summary missed, with no domicile exception anywhere in the
+  // contract. Runs after the totals reconcile, so the printed headline
+  // stays as printed. When the ground times show more sits than
+  // printed, price the contract-correct number and flag the gap for a
+  // pay-analyst query instead of parroting the roster. Never reduce
+  // below printed — actual times can create sits the schedule doesn't
+  // show.
+  {
+    const longGrounds: string[] = [];
+    let computedSits = 0;
+    for (let i = 0; i + 1 < legs.length; i++) {
+      const a = legs[i];
+      const b = legs[i + 1];
+      if (a.dutyIdx !== b.dutyIdx) continue;
+      const ground =
+        a.groundMinutes ??
+        (a.startAbs !== null && b.startAbs !== null
+          ? b.startAbs - (a.startAbs + (a.blockMinutes ?? 0))
+          : null);
+      if (ground !== null && ground > 120) {
+        computedSits += 1;
+        longGrounds.push(`${a.dayKey.slice(0, 2)} ${a.dayKey.slice(2)} ${a.to} ${fmtMinutes(ground)}`);
+      }
+    }
+    if (computedSits > sitTfp) {
+      derivation.push(
+        `Ground times show ${computedSits} sits (§21.T, over 2:00 between flights in one duty period: ${longGrounds.join(', ')}) but the Trip Summary prints ${sitTfp} — the missing sit${computedSits - sitTfp === 1 ? '' : 's'} should be requested from the pay analyst.`,
+      );
+      warnings.push(
+        `The Trip Summary prints ${sitTfp} sit${sitTfp === 1 ? '' : 's'} but the ground times show ${computedSits} (${longGrounds.join(', ')}) — the missing sit is owed under §21.T. Request it from the pay analyst (one Inflight – Other TFP Discrepancies query, by the 10th of next month).`,
+      );
+      sitTfp = computedSits;
+    }
+  }
+
   const sits = sitTfp; // 1.0 TFP per sit (§21.T) — roster prints sit TFP directly.
   derivation.push(`Trip Summary shows ${headlineTfp} TFP total.`);
   derivation.push(
@@ -1352,7 +1396,7 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
     derivation.push('No premium on this trip.');
   }
   derivation.push(
-    `Sits: ${details.sitTfp} TFP and boarding ${details.boardingTfp} TFP as printed in the Trip Summary. TAFB ${fmtMinutes(details.tafbMinutes)} as printed.`,
+    `Sits: ${details.sitTfp} TFP and boarding ${details.boardingTfp} TFP. TAFB ${fmtMinutes(details.tafbMinutes)} as printed.`,
   );
   const groundDelayMinutes = crew.groundDelayMinutes ?? 0;
   if (groundDelayMinutes > 0) {

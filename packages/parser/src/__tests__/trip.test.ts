@@ -161,18 +161,23 @@ describe('Trip 011397 — Nov 23–24, 2026, 2x, declined deadheads (spec)', () 
 });
 
 describe('Trip 002334 — Dec 6–10, 2026, IROPS over-duty (Rainmaker ground truth)', () => {
-  it('reads 2 sits (not 20) and 38.1 TFP from decimal-drop roster OCR', () => {
+  it('reads 2 sits (not 20) from decimal-drop roster OCR — then catches a third the roster missed', () => {
     const parsed = parseTripText(TRIP_002334_FORMAT2);
     expect(parsed.tripNumber).toBe('002334');
     expect(parsed.headlineTfp).toBe(38.1);
     expect(parsed.baseTfp).toBe(31.1);
-    expect(parsed.sits).toBe(2);
-    expect(parsed.sitTfp).toBe(2);
+    // The Trip Summary prints 2.0 sits, but the Dec 8 SEA 2:45 ground
+    // is a third sit under §21.T (over 2:00 between flights in one
+    // duty period, no domicile exception in the contract). The parser
+    // prices the contract-correct 3 and flags the missing one.
+    expect(parsed.sits).toBe(3);
+    expect(parsed.sitTfp).toBe(3);
     expect(parsed.boardings).toBe(10);
     expect(parsed.boardingTfp).toBe(5);
     expect(parsed.legs.length).toBe(10);
     expect(parsed.mprTopUpTfp).toBe(4);
     expect(parsed.derivation.join(' ')).toMatch(/EOR/);
+    expect(parsed.warnings.join(' ')).toMatch(/08 Dec SEA 2:45/);
   });
 
   it('prices over-duty: Dec 6 duty 19:17, JNU–ANC 1.8 TFP at 3.0x (§8.F)', () => {
@@ -180,7 +185,7 @@ describe('Trip 002334 — Dec 6–10, 2026, IROPS over-duty (Rainmaker ground tr
     expect(parsed.premiumMultiplier).toBe(3);
     expect(parsed.premiumBaseTfp).toBe(1.8);
     const result = calculateTripPay({ ...parsed, rate: 61.44 });
-    expect(result.total).toBe(2975.54);
+    expect(result.total).toBe(3036.98);
     const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));
     expect(byLabel['3x premium']).toBe(221.18);
   });
@@ -190,10 +195,10 @@ describe('Trip 002334 — Dec 6–10, 2026, IROPS over-duty (Rainmaker ground tr
     expect(parsed.strandedMinutes).toBe(546);
     expect(parsed.groundDelayMinutes).toBe(0);
     expect(parsed.strandedSitReductionTfp).toBe(1);
-    expect(parsed.sits).toBe(2);
+    expect(parsed.sits).toBe(3);
     expect(parsed.premiumMultiplier).toBe(3);
     const result = calculateTripPay({ ...parsed, rate: 61.44 });
-    expect(result.total).toBe(3036.98);
+    expect(result.total).toBe(3098.42);
     const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));
     expect(byLabel['Stranded pay']).toBe(61.44);
     expect(byLabel['Delay pay']).toBeUndefined();
@@ -207,7 +212,7 @@ describe('Trip 002334 — Dec 6–10, 2026, IROPS over-duty (Rainmaker ground tr
     ]);
     expect(parsed.strandedMinutes).toBe(546);
     expect(parsed.groundDelayMinutes).toBe(0);
-    expect(parsed.sits).toBe(2);
+    expect(parsed.sits).toBe(3);
     expect(parsed.legs.length).toBe(10);
   });
 

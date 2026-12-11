@@ -1374,3 +1374,12 @@ select.input.rank-select { background: #fff; border: 1px solid var(--border); bo
 .trip-row { padding: 14px 0; }
 .t-meta { margin-top: 3px; line-height: 1.45; }
 .trip-row { padding: 10px 0 8px; }
+
+/* Header admin controls: keep the count on one line; the remove list
+   lives in a dropdown so long usernames can't spill over the title. */
+.app-header { flex-wrap: wrap; }
+.account { min-width: 0; }
+.admin-manage { text-align: right; }
+.admin-manage summary { cursor: pointer; color: var(--accent); list-style: none; }
+.admin-manage summary::-webkit-details-marker { display: none; }
+.admin-manage button { display: block; margin-left: auto; padding: 2px 0; overflow-wrap: anywhere; }
