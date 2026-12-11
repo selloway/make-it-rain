@@ -1417,6 +1417,10 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
     /may be a little high/i,
     /A-pay needs the Trip Details page/i,
     /counts as a sit here — confirm against the roster/i,
+    // Crew Access estimates the premium base from block time; Trip
+    // Details prints the exact one, so the estimate warning is stale
+    // once both pages are merged (trip 002334: estimate 1.7, exact 1.8).
+    /premium base .* estimated from block time/i,
   ];
   for (const w of crew.warnings) {
     if (resolved.some((re) => re.test(w))) continue;

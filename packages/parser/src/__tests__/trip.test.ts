@@ -197,6 +197,11 @@ describe('Trip 002334 — Dec 6–10, 2026, IROPS over-duty (Rainmaker ground tr
     expect(parsed.strandedSitReductionTfp).toBe(1);
     expect(parsed.sits).toBe(3);
     expect(parsed.premiumMultiplier).toBe(3);
+    // Exact premium base comes from Trip Details (1.8), not the Crew
+    // Access block-time estimate (1.7) — and the stale estimate warning
+    // is dropped from the merged warnings.
+    expect(parsed.premiumBaseTfp).toBe(1.8);
+    expect(parsed.warnings.join(' ')).not.toMatch(/estimated from block time/);
     const result = calculateTripPay({ ...parsed, rate: 61.44 });
     expect(result.total).toBe(3098.42);
     const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));
