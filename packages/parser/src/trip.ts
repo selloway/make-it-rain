@@ -1116,10 +1116,10 @@ function parseFormat2(text: string): ParsedTrip {
     }
     if (computedSits > sitTfp) {
       derivation.push(
-        `Ground times show ${computedSits} sits (§21.T, over 2:00 between flights in one duty period: ${longGrounds.join(', ')}) but the Trip Summary prints ${sitTfp} — the missing sit${computedSits - sitTfp === 1 ? '' : 's'} should be requested from the pay analyst.`,
+        `Ground times show ${computedSits} sits (§21.T, over 2:00 between flights in one duty period: ${longGrounds.join(', ')}) but the Trip Summary prints ${sitTfp} — the missing sit${computedSits - sitTfp === 1 ? '' : 's'} should be requested in Rainmaker.`,
       );
       warnings.push(
-        `The Trip Summary prints ${sitTfp} sit${sitTfp === 1 ? '' : 's'} but the ground times show ${computedSits} (${longGrounds.join(', ')}) — the missing sit is owed under §21.T. Request it from the pay analyst (one Inflight – Other TFP Discrepancies query, by the 10th of next month).`,
+        `The Trip Summary prints ${sitTfp} sit${sitTfp === 1 ? '' : 's'} but the ground times show ${computedSits} (${longGrounds.join(', ')}) — the missing sit is owed under §21.T. Request it in Rainmaker (one Inflight – Other TFP Discrepancies query, by the 10th of next month).`,
       );
       sitTfp = computedSits;
     }
