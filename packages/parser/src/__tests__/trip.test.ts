@@ -202,6 +202,8 @@ describe('Trip 002334 — Dec 6–10, 2026, IROPS over-duty (Rainmaker ground tr
     // is dropped from the merged warnings.
     expect(parsed.premiumBaseTfp).toBe(1.8);
     expect(parsed.warnings.join(' ')).not.toMatch(/estimated from block time/);
+    // Stranded warning names the station and stays plain.
+    expect(parsed.warnings.join(' ')).toMatch(/Stranded 9:06 in JNU/);
     const result = calculateTripPay({ ...parsed, rate: 61.44 });
     expect(result.total).toBe(3098.42);
     const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));

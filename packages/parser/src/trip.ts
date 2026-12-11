@@ -532,6 +532,7 @@ function parseFormat1(text: string): ParsedTrip {
   let groundDelayMinutes = 0;
   let strandedMinutes = 0;
   let strandedSitReductionTfp = 0;
+  const strandedStations: string[] = [];
   const delayNotes: string[] = [];
   for (const group of dutyGroups) {
     for (let i = 0; i < group.length; i++) {
@@ -562,6 +563,7 @@ function parseFormat1(text: string): ParsedTrip {
       const sitHere = groundBefore > 120;
       if (i > 0 && excess > 120 && leg.from && homebase && leg.from !== homebase) {
         strandedMinutes += excess;
+        if (!strandedStations.includes(leg.from)) strandedStations.push(leg.from);
         if (sitHere) strandedSitReductionTfp += 1;
         delayNotes.push(
           `${etdText} — over 2:00 away from base (${leg.from}), so stranded pay (§21.N), not ground delay${sitHere ? '; minus 1.0 TFP for the sit already paid for this wait' : ''}`,
@@ -593,8 +595,9 @@ function parseFormat1(text: string): ParsedTrip {
     );
   }
   if (strandedMinutes > 0) {
+    const where = strandedStations.length > 0 ? ` in ${strandedStations.join(' and ')}` : '';
     warnings.push(
-      `Stranded ${fmtMinutes(strandedMinutes)} (from the delay badge — double-check it against the roster). It shows in Rainmaker as "SR": wait a day or two, check your pay buckets, and ask for it if it's missing (Inflight – Other TFP Discrepancies, by the 10th of next month).`,
+      `Stranded ${fmtMinutes(strandedMinutes)}${where} — check it against the roster. In Rainmaker it shows as "SR"; if it's not there in a day or two, ask for it (Inflight – Other TFP Discrepancies, by the 10th of next month).`,
     );
   }
 
