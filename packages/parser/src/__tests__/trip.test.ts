@@ -40,7 +40,7 @@ describe('Trip 30030 — Nov 2–3, 2026 (spec worked example)', () => {
     expect(parsed.groundDelayMinutes).toBe(25);
     // Only warning: the ground-delay estimate.
     expect(parsed.warnings).toHaveLength(1);
-    expect(parsed.warnings[0]).toMatch(/Ground delay 25 mins is estimated/);
+    expect(parsed.warnings[0]).toMatch(/Ground delay 0:25, estimated from the delay badge/);
     // Legs: AS 75, AS 355, AS 423 (DH), AS 408.
     expect(parsed.legs.map((l) => l.flight)).toEqual(['AS 75', 'AS 355', 'AS 423', 'AS 408']);
     const dh = parsed.legs.find((l) => l.flight === 'AS 423')!;
