@@ -12,6 +12,13 @@
 /** Premium multiplier on a trip. 1 = straight time (no premium). */
 export type PremiumMultiplier = 1 | 1.5 | 2 | 2.5 | 3;
 
+/** One duty period's premium: its multiplier and the TFP it applies to. */
+export interface PremiumSegment {
+  multiplier: PremiumMultiplier;
+  /** TFP the premium applies to. Defaults to baseTfp − mprTopUpTfp. */
+  baseTfp?: number;
+}
+
 /**
  * Everything the pay engine needs to price one trip.
  *
@@ -58,6 +65,15 @@ export interface TripInput {
   premiumMultiplier?: PremiumMultiplier;
   /** Explicit premium base in TFP. Defaults to baseTfp − mprTopUpTfp. */
   premiumBaseTfp?: number;
+  /**
+   * Per-duty-period premium segments (§8.F): each duty period over
+   * 12:30 prices its own legs at 2.0x, or 3.0x when that period's duty
+   * reaches 16:00. When present, segments replace the single
+   * premiumMultiplier/premiumBaseTfp line — a trip with one 13-hour
+   * duty and one 19-hour duty pays 2x on the first period's legs and
+   * 3x on the second's, as two lines, never the higher rate on both.
+   */
+  premiumSegments?: PremiumSegment[];
   /** TFP in the A position (Pos == "FA"), §21.G. Default 0. */
   aPayTfp?: number;
   /** TFP of flights into/out of the US, §21.I. Default 0. */
@@ -70,6 +86,11 @@ export interface TripInput {
   groundDelayMinutes?: number;
   /** Total stranded minutes (§21.N). Default 0. */
   strandedMinutes?: number;
+  /**
+   * Stranded-pay reduction: 1.0 TFP per between-flight stranding where
+   * Sit Pay was already paid for the same wait (§21.N). Default 0.
+   */
+  strandedSitReductionTfp?: number;
   /**
    * Reassignment (§10.R.4.g.1): 1.5x for the entire sequence on the GREATER of
    * actual or scheduled flying, including surface deadhead, day-for-day.

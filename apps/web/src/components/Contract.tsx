@@ -148,6 +148,9 @@ export default function Contract({ trip, rate }: { trip: TripInput | null; rate:
         ...trip,
         rate,
         premiumMultiplier: (trip.premiumMultiplier ?? 1) as 1 | 1.5 | 2 | 2.5 | 3,
+        premiumSegments: trip.premiumSegments as
+          | { multiplier: 1 | 1.5 | 2 | 2.5 | 3; baseTfp?: number }[]
+          | undefined,
         premiumBaseTfp: trip.premiumBaseTfp ?? undefined,
         reassignment: trip.reassignment ?? undefined,
       });

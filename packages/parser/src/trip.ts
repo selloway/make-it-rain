@@ -87,9 +87,15 @@ interface TripParts {
    * when storing a TripRecord).
    */
   premiumBaseTfp: number | undefined;
+  /** Per-duty-period premium segments (§8.F). */
+  premiumSegments?: { multiplier: 1 | 1.5 | 2 | 2.5 | 3; baseTfp?: number }[];
   aPayTfp: number;
   /** Estimated from ETD badges (format 1); 0 when none qualify. */
   groundDelayMinutes: number;
+  /** Stranded minutes from ETD badges (format 1); 0 when none qualify. */
+  strandedMinutes: number;
+  /** 1.0 TFP per stranding where Sit Pay was already paid (§21.N). */
+  strandedSitReductionTfp: number;
   dutyMinutes: number | null;
   tripDays: number | null;
   layovers: string[];
@@ -113,8 +119,11 @@ function assemble(parts: TripParts): ParsedTrip {
     tafbMinutes: parts.tafbMinutes,
     premiumMultiplier: parts.premiumMultiplier,
     premiumBaseTfp: parts.premiumBaseTfp,
+    premiumSegments: parts.premiumSegments,
     aPayTfp: parts.aPayTfp,
     groundDelayMinutes: parts.groundDelayMinutes,
+    strandedMinutes: parts.strandedMinutes,
+    strandedSitReductionTfp: parts.strandedSitReductionTfp,
     legs: parts.legs,
     headlineTfp: parts.headlineTfp,
     sitTfp: parts.sitTfp,
@@ -261,8 +270,9 @@ function parseFormat1(text: string): ParsedTrip {
   }
 
   // Header Pos: "FD ANC GEG" — two-letter position + home + layover station.
-  const posMatch = headerText.match(/\b([A-Z]{2})\s+[A-Z]{3}\s+[A-Z]{3}\b/);
+  const posMatch = headerText.match(/\b([A-Z]{2})\s+([A-Z]{3})\s+[A-Z]{3}\b/);
   const headerPos = posMatch ? posMatch[1] : '';
+  const homebase = posMatch ? posMatch[2] : '';
 
   // Premium flag: a bare digit line (1.5 / 2 / 2.5 / 3) in the header
   // region — the green digit top-right on the app view. The trip number
@@ -376,6 +386,58 @@ function parseFormat1(text: string): ParsedTrip {
     if (seenLegs.has(k)) legs.splice(i, 1);
     else seenLegs.add(k);
   }
+  // Overlapping scrolled pieces also repeat whole duty groups — the
+  // legs above are deduped but dutyGroups still holds the repeats, so
+  // sits and ground delay would count twice (Trip 002334: two Crew
+  // Access pieces each held the +9:06 ETD, giving 1092 ground-delay
+  // mins instead of 546). Drop groups whose legs are all repeats of
+  // legs in earlier groups, and drop duplicate legs inside a group.
+  // Recompute sits from the surviving groups for the same reason.
+  {
+    const seenGroupLegs = new Set<string>();
+    const keptGroups: typeof dutyGroups = [];
+    const keptStarts: (number | null)[] = [];
+    dutyGroups.forEach((group, gi) => {
+      const keys = group.map((g) => `${g.leg.flight}|${g.leg.depart}|${g.leg.arrive}`);
+      const fresh = keys.filter((k) => !seenGroupLegs.has(k));
+      keys.forEach((k) => seenGroupLegs.add(k));
+      if (fresh.length === 0) return;
+      const seenInGroup = new Set<string>();
+      keptGroups.push(
+        group.filter((g) => {
+          const k = `${g.leg.flight}|${g.leg.depart}|${g.leg.arrive}`;
+          if (seenInGroup.has(k)) return false;
+          seenInGroup.add(k);
+          return true;
+        }),
+      );
+      keptStarts.push(groupStarts[gi] ?? null);
+    });
+    dutyGroups.length = 0;
+    dutyGroups.push(...keptGroups);
+    groupStarts.length = 0;
+    groupStarts.push(...keptStarts);
+    sits = 0;
+    sitNotes.length = 0;
+    for (const group of dutyGroups) {
+      for (let i = 1; i < group.length; i++) {
+        const prev = group[i - 1];
+        const next = group[i];
+        if (prev.endAbs === null || next.startAbs === null) continue;
+        const ground = next.startAbs - prev.endAbs;
+        if (ground > 120) {
+          sits += 1;
+          sitNotes.push(
+            `ground ${fmtMinutes(ground)} between ${prev.leg.flight} (arr. ${prev.leg.arrive}) and ${next.leg.flight} (dep. ${next.leg.depart}) on ${next.startMon} ${next.startDay} is over 2:00 — 1 sit (§21.T)`,
+          );
+        } else {
+          sitNotes.push(
+            `ground ${fmtMinutes(ground)} between ${prev.leg.flight} and ${next.leg.flight} on ${next.startMon} ${next.startDay} is under 2:00 — no sit`,
+          );
+        }
+      }
+    }
+  }
   // Fill stations OCR dropped: a leg departs where the previous arrived,
   // and the trip ends at base.
   legs.forEach((l, i) => {
@@ -468,6 +530,8 @@ function parseFormat1(text: string): ParsedTrip {
   }
 
   let groundDelayMinutes = 0;
+  let strandedMinutes = 0;
+  let strandedSitReductionTfp = 0;
   const delayNotes: string[] = [];
   for (const group of dutyGroups) {
     for (let i = 0; i < group.length; i++) {
@@ -475,15 +539,36 @@ function parseFormat1(text: string): ParsedTrip {
       if (etd === null || etd === 0) continue;
       const inboundEtd = i > 0 ? (group[i - 1].etdMinutes ?? 0) : 0;
       const excess = etd - inboundEtd;
-      if (excess >= 11) {
-        groundDelayMinutes += excess;
+      const leg = group[i].leg;
+      const etdText = `${leg.flight} ETD +${fmtMinutes(etd)}${i > 0 && inboundEtd > 0 ? ` less inbound +${fmtMinutes(inboundEtd)}` : ''} = ${excess} mins excess`;
+      if (excess < 11) {
+        delayNotes.push(`${etdText} — under the :11 gate, no delay pay (§21.J)`);
+        continue;
+      }
+      // Stranded (§21.N), not ground delay: a delay over 2:00 BETWEEN
+      // flights in one duty period, away from base, means the crew was
+      // unable to fly the sequence as scheduled. Rainmaker doesn't show
+      // stranded until it's requested, but it is owed — 1.0 TFP per 4:00
+      // stranded (partial over 2:00 counts as a full 4:00), less 1.0 TFP
+      // where Sit Pay was already paid for the same wait. Trip 002334
+      // ground truth: JNU +9:06 → 2.0 TFP − 1.0 sit = 1.0 TFP stranded.
+      // A delay on the FIRST leg of a duty period (e.g. Trip 48054's
+      // LAS–SEA +6:22 after a layover) stays ground delay — whether
+      // stranded also applies there is unverified against Rainmaker.
+      const groundBefore =
+        i > 0 && group[i - 1].endAbs !== null && group[i].startAbs !== null
+          ? (group[i].startAbs as number) - (group[i - 1].endAbs as number)
+          : 0;
+      const sitHere = groundBefore > 120;
+      if (i > 0 && excess > 120 && leg.from && homebase && leg.from !== homebase) {
+        strandedMinutes += excess;
+        if (sitHere) strandedSitReductionTfp += 1;
         delayNotes.push(
-          `${group[i].leg.flight} ETD +${fmtMinutes(etd)}${i > 0 && inboundEtd > 0 ? ` less inbound +${fmtMinutes(inboundEtd)}` : ''} = ${excess} mins ground-delay excess`,
+          `${etdText} — over 2:00 away from base (${leg.from}), so stranded pay (§21.N), not ground delay${sitHere ? '; minus 1.0 TFP for the sit already paid for this wait' : ''}`,
         );
       } else {
-        delayNotes.push(
-          `${group[i].leg.flight} ETD +${fmtMinutes(etd)}${i > 0 && inboundEtd > 0 ? ` less inbound +${fmtMinutes(inboundEtd)}` : ''} = ${excess} mins excess — under the :11 gate, no ground delay (§21.J)`,
-        );
+        groundDelayMinutes += excess;
+        delayNotes.push(`${etdText} — ground-delay excess (§21.J)`);
       }
     }
   }
@@ -493,6 +578,11 @@ function parseFormat1(text: string): ParsedTrip {
   if (groundDelayMinutes > 0) {
     warnings.push(
       `Ground delay ${groundDelayMinutes} mins is estimated from ETD badges — payroll measures actual ground-time excess, so check the minutes against Rainmaker and correct them here if they differ.`,
+    );
+  }
+  if (strandedMinutes > 0) {
+    warnings.push(
+      `Stranded ${strandedMinutes} mins is estimated from ETD badges — Rainmaker doesn't show stranded until it's requested, so check the minutes against the roster and correct them here if they differ.`,
     );
   }
 
@@ -507,9 +597,9 @@ function parseFormat1(text: string): ParsedTrip {
   // don't inflate it.
   let overDutyMultiplier: 1 | 1.5 | 2 | 2.5 | 3 = premiumMultiplier;
   let premiumBaseTfp: number | undefined;
+  let premiumSegments: { multiplier: 1 | 1.5 | 2 | 2.5 | 3; baseTfp?: number }[] = [];
   {
-    let odBase = 0;
-    let odMult: 1 | 2 | 3 = 1;
+    const segments: { multiplier: 2 | 3; baseTfp: number }[] = [];
     const odNotes: string[] = [];
     dutyGroups.forEach((group, gi) => {
       const first = group[0];
@@ -539,17 +629,23 @@ function parseFormat1(text: string): ParsedTrip {
       odNotes.push(
         `Duty ${fmtMinutes(Math.round(groupDuty))}: ${qualifyingFlights.join(', ')} flew into/above 12:30 — ${mult}.0x on ~${base} TFP of block time (§8.F).`,
       );
-      if (mult > odMult) { odMult = mult; odBase = base; }
-      else if (mult === odMult) odBase = roundTfp(odBase + base);
+      // One segment per duty period: a 13-hour duty pays 2x on its legs
+      // and a 19-hour duty pays 3x on its legs — never the higher rate
+      // on both periods.
+      const existing = segments.find((s) => s.multiplier === mult);
+      if (existing) existing.baseTfp = roundTfp(existing.baseTfp + base);
+      else segments.push({ multiplier: mult, baseTfp: base });
     });
-    if (odMult > 1) {
-      overDutyMultiplier = Math.max(overDutyMultiplier, odMult) as 1 | 1.5 | 2 | 2.5 | 3;
-      if (overDutyMultiplier === odMult) premiumBaseTfp = odBase;
+    if (segments.length > 0) {
+      premiumSegments = segments;
+      overDutyMultiplier = Math.max(...segments.map((s) => s.multiplier), premiumMultiplier) as 1 | 1.5 | 2 | 2.5 | 3;
+      premiumBaseTfp = segments.find((s) => s.multiplier === overDutyMultiplier)?.baseTfp;
       derivation.push(`Over-duty premium (§8.F): ${odNotes.join('; ')}`);
       warnings.push(
-        `Over-duty premium base (${odBase} TFP) is estimated from block time — Crew Access prints no leg credits. Add the Trip Details page for the exact premium base.`,
+        `Over-duty premium base (${segments.map((s) => `${s.baseTfp} TFP at ${s.multiplier}x`).join(', ')}) is estimated from block time — Crew Access prints no leg credits. Add the Trip Details page for the exact premium base.`,
       );
     } else if (premiumMultiplier > 1) {
+      premiumSegments = [{ multiplier: premiumMultiplier }];
       warnings.push(
         `Heads up: this trip pays ${premiumMultiplier}x, but Crew Access doesn't show exactly which TFP the premium applies to. The total for this trip may be a little high. Add the Trip Details page for the exact number.`,
       );
@@ -569,6 +665,7 @@ function parseFormat1(text: string): ParsedTrip {
     mprTopUpTfp: 0,
     premiumMultiplier: overDutyMultiplier,
     premiumBaseTfp,
+    premiumSegments,
     aPayTfp,
     intlTfp: roundTfp(
       legs
@@ -576,6 +673,8 @@ function parseFormat1(text: string): ParsedTrip {
         .reduce((sum, l) => sum + (l.blockMinutes ?? 0) / 60, 0),
     ),
     groundDelayMinutes,
+    strandedMinutes,
+    strandedSitReductionTfp,
     dutyMinutes,
     tripDays,
     layovers,
@@ -709,6 +808,8 @@ function parseF1Leg(
 interface F2Leg extends ParsedLeg {
   dayKey: string;
   startAbs: number | null;
+  /** Printed Cnx: ground time after this leg, before the next flight. */
+  groundMinutes: number | null;
 }
 
 function parseFormat2(text: string): ParsedTrip {
@@ -767,17 +868,17 @@ function parseFormat2(text: string): ParsedTrip {
     if (!pairMatch) continue;
     let creditedTfp = cleanNumber(pairMatch[2]); if (creditedTfp !== null && creditedTfp >= 10) creditedTfp = creditedTfp / 10;
     if (creditedTfp === null) continue;
-    // Block is the first H:MM token after the end time; "-" means none.
+    // Block is the first H:MM token after the end time; "Cnx" (the
+    // ground time after this leg) is the second. "Cnx" is printed in
+    // local time at the station, so it is the only timezone-safe way
+    // to accumulate duty elapsed — local clock times undercount
+    // eastbound duty by the time-zone shift.
     let blockMinutes: number | null = null;
+    let groundMinutes: number | null = null;
     const endIdx = after.indexOf(arrive);
-    for (const t of after.slice(endIdx + 1)) {
-      if (/^\d{1,2}:\d{2}$/.test(t)) {
-        blockMinutes = parseClock(t);
-        break;
-      }
-      if (t === '-') continue;
-      break;
-    }
+    const clockTokens = after.slice(endIdx + 1).filter((t) => /^\d{1,2}:\d{2}$/.test(t));
+    if (clockTokens.length > 0) blockMinutes = parseClock(clockTokens[0]);
+    if (clockTokens.length > 1) groundMinutes = parseClock(clockTokens[1]);
     const isDeadhead = flight.includes('DH');
     const dayKey = `${dayMatch[1]}${dayMatch[2]}`;
     legs.push({
@@ -791,6 +892,7 @@ function parseFormat2(text: string): ParsedTrip {
       isDeadhead,
       creditedTfp,
       dayKey,
+      groundMinutes,
       startAbs: absoluteMinutes(
         year,
         MONTHS[dayMatch[2].toLowerCase()],
@@ -904,8 +1006,12 @@ function parseFormat2(text: string): ParsedTrip {
   // at 3.0x (Trp30 1.80). Local-time elapsed is used; time-zone
   // crossings can shift it by an hour, so this is flagged when the
   // duty is within an hour of a threshold.
-  let overDutyMultiplier: 1 | 2 | 3 = 1;
-  let overDutyBase = 0;
+  // One premium segment per duty period (§8.F): a period over 12:30
+  // pays 2.0x on its qualifying legs, at/over 16:00 it pays 3.0x on
+  // its qualifying legs. Segments never merge across periods — a trip
+  // with one 13-hour duty and one 19-hour duty pays 2x on the first
+  // period's legs and 3x on the second's.
+  const overDutySegments: { multiplier: 2 | 3; baseTfp: number }[] = [];
   {
     const dutyStarts = [...text.matchAll(/Duty start\s+(\d{1,2}):(\d{2})/g)].map((m) => parseClock(`${m[1]}:${m[2]}`));
     const dutyDurations = [...text.matchAll(/\bDuty[:\s]+(\d{1,2}):(\d{2})\b/g)].map((m) => Number(m[1]) * 60 + Number(m[2]));
@@ -919,23 +1025,45 @@ function parseFormat2(text: string): ParsedTrip {
       if (!first?.startAbs || first.depart === null) return;
       const firstDepart = parseClock(first.depart);
       if (firstDepart === null) return;
-      const dutyStartAbs = first.startAbs - firstDepart + ds;
       const mult = dur >= 960 ? 3 : dur > 750 ? 2 : 1;
       if (mult === 1) return;
-      const qualifying = group.filter(
-        (l) => l.startAbs !== null && l.startAbs - dutyStartAbs + (l.blockMinutes ?? 0) > 750,
-      );
+      // Elapsed duty at each leg's block-out, accumulated from block
+      // times plus the printed Cnx ground times — timezone-safe, unlike
+      // local clock differences (an eastbound leg's local elapsed
+      // undercounts by the time-zone shift).
+      let elapsed = firstDepart - ds;
+      const qualifying: typeof group = [];
+      group.forEach((leg, li) => {
+        elapsed += leg.blockMinutes ?? 0;
+        if (elapsed > 750) qualifying.push(leg);
+        if (li + 1 < group.length) {
+          const next = group[li + 1];
+          elapsed +=
+            leg.groundMinutes ??
+            (leg.startAbs !== null && next.startAbs !== null
+              ? next.startAbs - (leg.startAbs + (leg.blockMinutes ?? 0))
+              : 0);
+        }
+      });
       const base = roundTfp(qualifying.reduce((s, l) => s + (l.creditedTfp ?? 0), 0));
       if (base <= 0) return;
       derivation.push(
         `Over-duty premium (§8.F): duty ${fmtMinutes(dur)} on ${day} — ${qualifying.map((l) => `${l.flight} ${l.from}–${l.to}`).join(', ')} flew into/above 12:30, ${base} TFP at ${mult}.0x.`,
       );
-      if (mult > overDutyMultiplier) { overDutyMultiplier = mult; overDutyBase = base; }
-      else if (mult === overDutyMultiplier) overDutyBase = roundTfp(overDutyBase + base);
+      const existing = overDutySegments.find((s) => s.multiplier === mult);
+      if (existing) existing.baseTfp = roundTfp(existing.baseTfp + base);
+      else overDutySegments.push({ multiplier: mult, baseTfp: base });
     });
   }
-  const finalPremiumBaseTfp = overDutyMultiplier > 1 ? overDutyBase : premiumBaseTfp;
-  const finalPremiumMultiplier = overDutyMultiplier > 1 ? overDutyMultiplier : 1;
+  const overDutyMultiplier: 1 | 2 | 3 =
+    overDutySegments.length > 0
+      ? (Math.max(...overDutySegments.map((s) => s.multiplier)) as 1 | 2 | 3)
+      : 1;
+  const finalPremiumBaseTfp =
+    overDutySegments.length > 0
+      ? (overDutySegments.find((s) => s.multiplier === overDutyMultiplier)?.baseTfp ?? premiumBaseTfp)
+      : premiumBaseTfp;
+  const finalPremiumMultiplier = overDutyMultiplier;
 
   const boardings = legs.filter((l) => !l.isDeadhead).length;
   warnings.push(
@@ -1007,10 +1135,13 @@ function parseFormat2(text: string): ParsedTrip {
     mprTopUpTfp,
     premiumMultiplier: finalPremiumMultiplier,
     premiumBaseTfp: finalPremiumBaseTfp,
+    premiumSegments: overDutySegments.length > 0 ? overDutySegments : undefined,
     aPayTfp,
     // The roster prints no ETD badges; delay comes from Crew Access
     // (merged) or manual entry.
     groundDelayMinutes: 0,
+    strandedMinutes: 0,
+    strandedSitReductionTfp: 0,
     dutyMinutes: (() => {
       const d = text.match(/\bDuty\s+(\d{1,2}):(\d{2})\b/);
       return d ? Number(d[1]) * 60 + Number(d[2]) : null;
@@ -1186,6 +1317,13 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
     crew.premiumMultiplier ?? 1,
     details.premiumMultiplier ?? 1,
   ) as ParsedTrip['premiumMultiplier'];
+  // Premium segments: Trip Details' printed-credit segments win; Crew
+  // Access' block-time estimates are the fallback. Per-period segments
+  // stay separate — a 2x period and a 3x period price as two lines.
+  const premiumSegments =
+    (details.premiumSegments?.length ?? 0) > 0
+      ? details.premiumSegments
+      : crew.premiumSegments;
   derivation.push(
     `Headline CR/TFP ${details.headlineTfp} as printed on Trip Details (includes sit + boarding TFP). Base TFP = subtotal ${details.baseTfp}.`,
   );
@@ -1208,6 +1346,13 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
   if (groundDelayMinutes > 0) {
     derivation.push(
       `Ground delay ${groundDelayMinutes} mins estimated from Crew Access ETD badges — check against Rainmaker.`,
+    );
+  }
+  const strandedMinutes = crew.strandedMinutes ?? 0;
+  const strandedSitReductionTfp = crew.strandedSitReductionTfp ?? 0;
+  if (strandedMinutes > 0) {
+    derivation.push(
+      `Stranded ${strandedMinutes} mins from Crew Access ETD badges (§21.N) — Rainmaker doesn't show stranded until it's requested${strandedSitReductionTfp > 0 ? `; minus ${strandedSitReductionTfp} TFP for the sit already paid for this wait` : ''}.`,
     );
   }
 
@@ -1235,8 +1380,11 @@ export function mergeParsedTrips(a: ParsedTrip, b: ParsedTrip): ParsedTrip {
         : roundTfp(mergedBase - mergedGuarantee),
     tripDate: details.tripDate,
     premiumMultiplier,
+    premiumSegments,
     aPayTfp,
     groundDelayMinutes,
+    strandedMinutes,
+    strandedSitReductionTfp,
     dutyMinutes: details.dutyMinutes ?? crew.dutyMinutes,
     tripDays: details.tripDays ?? crew.tripDays,
     layovers: details.layovers.length > 0 ? details.layovers : crew.layovers,

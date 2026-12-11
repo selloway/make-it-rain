@@ -48,6 +48,11 @@ export function calculateTripPay(input: TripInput): TripPayResult {
   });
 
   // Premium extra. Reassignment overrides the multiplier and the base.
+  // Per-period segments (when present) price each duty period at its
+  // own multiplier — see TripInput.premiumSegments.
+  const segments = (input.premiumSegments ?? []).filter(
+    (s) => s.multiplier > 1 && (s.baseTfp ?? premiumBase(input.baseTfp, mprTopUp)) > 0,
+  );
   const multiplier = input.reassignment ? 1.5 : (input.premiumMultiplier ?? 1);
   const baseForPremium = input.reassignment
     ? reassignmentPremiumBase(
@@ -55,7 +60,16 @@ export function calculateTripPay(input: TripInput): TripPayResult {
         input.reassignment.scheduledFlyingTfp,
       )
     : (input.premiumBaseTfp ?? premiumBase(input.baseTfp, mprTopUp));
-  if (multiplier > 1) {
+  if (segments.length > 0 && !input.reassignment) {
+    for (const seg of segments) {
+      const segBase = seg.baseTfp ?? premiumBase(input.baseTfp, mprTopUp);
+      lines.push({
+        label: `${seg.multiplier}x premium`,
+        tfp: segBase,
+        amount: premiumExtra(segBase, rate, seg.multiplier),
+      });
+    }
+  } else if (multiplier > 1) {
     lines.push({
       label: `${multiplier}x premium`,
       tfp: baseForPremium,
@@ -126,8 +140,12 @@ export function calculateTripPay(input: TripInput): TripPayResult {
     });
   }
 
-  // Stranded pay (§21.N).
-  const stranded = strandedTfp(input.strandedMinutes ?? 0);
+  // Stranded pay (§21.N): 1.0 TFP per 4:00 stranded, less 1.0 TFP per
+  // stranding where Sit Pay was already paid for the same wait.
+  const stranded = Math.max(
+    0,
+    strandedTfp(input.strandedMinutes ?? 0) - (input.strandedSitReductionTfp ?? 0),
+  );
   if (stranded > 0) {
     lines.push({
       label: 'Stranded pay',

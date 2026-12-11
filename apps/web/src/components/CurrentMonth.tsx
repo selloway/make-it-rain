@@ -33,6 +33,7 @@ interface TripForm {
   tafbText: string;
   premiumMultiplier: number;
   premiumBaseTfp: string;
+  premiumSegments: { multiplier: 1 | 1.5 | 2 | 2.5 | 3; baseTfp?: number }[];
   aPayTfp: number;
   intlTfp: number;
   reserveOn: boolean;
@@ -43,6 +44,7 @@ interface TripForm {
   blockDelayMinutes: number;
   groundDelayMinutes: number;
   strandedMinutes: number;
+  strandedSitReductionTfp: number;
 }
 
 function tafbTextToMinutes(text: string): number {
@@ -61,12 +63,14 @@ function formToTripInput(form: TripForm, rate: number): TripInput {
     boardings: form.boardings,
     tafbMinutes: tafbTextToMinutes(form.tafbText),
     premiumMultiplier: form.premiumMultiplier as 1 | 1.5 | 2 | 2.5 | 3,
+    premiumSegments: form.premiumSegments.length > 0 ? form.premiumSegments : undefined,
     aPayTfp: form.aPayTfp,
     intlTfp: form.intlTfp,
     reserveFlownTfp: form.reserveOn ? form.reserveFlownTfp : 0,
     blockDelayMinutes: form.blockDelayMinutes,
     groundDelayMinutes: form.groundDelayMinutes,
     strandedMinutes: form.strandedMinutes,
+    strandedSitReductionTfp: form.strandedSitReductionTfp,
   };
   const pb = Number(form.premiumBaseTfp);
   if (form.premiumMultiplier > 1 && Number.isFinite(pb) && pb > 0) {
@@ -95,6 +99,7 @@ function parsedToForm(parsed: ParsedTrip): TripForm {
       parsed.premiumBaseTfp !== undefined && parsed.premiumBaseTfp !== null
         ? String(parsed.premiumBaseTfp)
         : '',
+    premiumSegments: parsed.premiumSegments ?? [],
     aPayTfp: parsed.aPayTfp ?? 0,
     intlTfp: parsed.intlTfp ?? 0,
     reserveOn: (parsed.reserveFlownTfp ?? 0) > 0,
@@ -105,6 +110,7 @@ function parsedToForm(parsed: ParsedTrip): TripForm {
     blockDelayMinutes: parsed.blockDelayMinutes ?? 0,
     groundDelayMinutes: parsed.groundDelayMinutes ?? 0,
     strandedMinutes: parsed.strandedMinutes ?? 0,
+    strandedSitReductionTfp: parsed.strandedSitReductionTfp ?? 0,
   };
 }
 
@@ -119,6 +125,7 @@ function blankForm(date: string): TripForm {
     tafbText: '0:00',
     premiumMultiplier: 1,
     premiumBaseTfp: '',
+    premiumSegments: [],
     aPayTfp: 0,
     intlTfp: 0,
     reserveOn: false,
@@ -129,6 +136,7 @@ function blankForm(date: string): TripForm {
     blockDelayMinutes: 0,
     groundDelayMinutes: 0,
     strandedMinutes: 0,
+    strandedSitReductionTfp: 0,
   };
 }
 
@@ -222,12 +230,16 @@ export default function CurrentMonth(props: CurrentMonthProps) {
           tafbMinutes: last.tafbMinutes,
           premiumMultiplier: last.premiumMultiplier as 1 | 1.5 | 2 | 2.5 | 3,
           premiumBaseTfp: last.premiumBaseTfp ?? undefined,
+          premiumSegments: last.details?.premiumSegments as
+            | { multiplier: 1 | 1.5 | 2 | 2.5 | 3; baseTfp?: number }[]
+            | undefined,
           aPayTfp: last.aPayTfp,
           intlTfp: last.intlTfp,
           reserveFlownTfp: last.reserveFlownTfp,
           blockDelayMinutes: last.blockDelayMinutes,
           groundDelayMinutes: last.groundDelayMinutes,
           strandedMinutes: last.strandedMinutes,
+          strandedSitReductionTfp: last.strandedSitReductionTfp ?? 0,
         },
         rate,
       );
@@ -246,6 +258,9 @@ export default function CurrentMonth(props: CurrentMonthProps) {
         rate,
         premiumMultiplier: (input.premiumMultiplier ?? 1) as 1 | 1.5 | 2 | 2.5 | 3,
         premiumBaseTfp: input.premiumBaseTfp ?? undefined,
+        premiumSegments: input.premiumSegments as
+          | { multiplier: 1 | 1.5 | 2 | 2.5 | 3; baseTfp?: number }[]
+          | undefined,
         reassignment: input.reassignment ?? undefined,
       });
     } catch {

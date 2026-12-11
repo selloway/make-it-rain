@@ -120,6 +120,31 @@ describe('§21.N stranded pay', () => {
     expect(strandedTfp(361)).toBe(2);
     expect(strandedTfp(480)).toBe(2);
   });
+
+  it('nets 1.0 TFP for Trip 002334: 546 mins stranded less the 1.0 sit (§21.N)', () => {
+    // JNU +9:06 = 546 mins → 2.0 TFP stranded, minus 1.0 for the sit
+    // already paid for the same JNU wait.
+    expect(strandedTfp(546)).toBe(2);
+    const result = calculateTripPay({
+      tripNumber: '002334',
+      tripDate: '2026-12-06',
+      rate: 61.44,
+      baseTfp: 31.1,
+      mprTopUpTfp: 4,
+      sits: 2,
+      boardings: 10,
+      tafbMinutes: 103 * 60 + 15,
+      premiumMultiplier: 3,
+      premiumBaseTfp: 1.8,
+      aPayTfp: 31.1,
+      strandedMinutes: 546,
+      strandedSitReductionTfp: 1,
+    });
+    const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));
+    expect(byLabel['Stranded pay']).toBe(61.44);
+    expect(byLabel['Delay pay']).toBeUndefined();
+    expect(result.total).toBe(3036.98);
+  });
 });
 
 describe('§21.L surface deadhead', () => {

@@ -55,6 +55,7 @@ export interface TripRecord {
   blockDelayMinutes: number;
   groundDelayMinutes: number;
   strandedMinutes: number;
+  strandedSitReductionTfp: number;
   totalCents: number;
   lines: PayLine[];
   details?: TripDetails | null;
@@ -122,6 +123,8 @@ export interface TripDetails {
   layovers: string[];
   dutyMinutes: number | null;
   tripDays: number | null;
+  /** Per-duty-period premium segments (§8.F), when the parser derived them. */
+  premiumSegments?: { multiplier: number; baseTfp?: number }[];
 }
 
 export function detailsFromParsed(p: {
@@ -129,6 +132,7 @@ export function detailsFromParsed(p: {
   layovers: string[];
   dutyMinutes: number | null;
   tripDays: number | null;
+  premiumSegments?: { multiplier: number; baseTfp?: number }[];
 }): TripDetails {
   return {
     legs: p.legs.map((l) => ({
@@ -137,6 +141,7 @@ export function detailsFromParsed(p: {
     layovers: p.layovers,
     dutyMinutes: p.dutyMinutes,
     tripDays: p.tripDays,
+    premiumSegments: p.premiumSegments?.length ? p.premiumSegments : undefined,
   };
 }
 
@@ -150,12 +155,14 @@ export interface TripInput {
   tafbMinutes: number;
   premiumMultiplier?: number;
   premiumBaseTfp?: number | null;
+  premiumSegments?: { multiplier: number; baseTfp?: number }[];
   aPayTfp?: number;
   intlTfp?: number;
   reserveFlownTfp?: number;
   blockDelayMinutes?: number;
   groundDelayMinutes?: number;
   strandedMinutes?: number;
+  strandedSitReductionTfp?: number;
   reassignment?: { actualFlyingTfp: number; scheduledFlyingTfp: number } | null;
   details?: TripDetails | null;
 }

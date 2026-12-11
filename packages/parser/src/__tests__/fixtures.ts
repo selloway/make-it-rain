@@ -265,3 +265,35 @@ Sit Pay: 0.0/0.0
 Boarding Pay: 0.07/05
 Total CR/TFP: 64/69
 Created 10Dec2026 15:48 (SEA) by 1055201 1(2)`;
+
+// Trip 002334 Crew Access, Dec 6–8 piece — Sera's Dec 10, 2026 screenshots
+// (second chunk; the first chunk repeats the same Dec 6 legs, which is
+// what double-counted ground delay to 1092 mins before the duty-group
+// dedupe). ETD +9:06 on JNU–ANC is stranded, not ground delay (§21.N).
+export const TRIP_002334_FORMAT1 = `Dec 06 06:00 - Dec 10 13:15 (5d)
+Trip Pos Stn Layovers
+002334 FA SEA ANC SJC EWR
+24:39h 19:13h 12:10h
+38.1 23:47h
+Details
+Dec 06 06:52 - Dec 06 07:51
+AS 65 Pos AC Block
+SEA - KTN FA 73W 1:59h
+Dec 06 08:51 - Dec 06 09:45
+AS 65 Pos AC Block
+KTN - WRG FA 73W 0:54h
+Dec 06 10:17 - Dec 06 10:37
+AS 65 Pos AC Block
+WRG - PSG FA 73W 0:20h
+Dec 06 11:39 - Dec 06 12:17
+AS 65 Pos AC Block
+PSG - JNU FA 73W 0:38h
+Dec 06 22:21 - Dec 07 00:02 ETD: +9:06
+AS 65 Pos AC Block
+JNU - ANC FA 73W 1:41h
+Dec 07 00:17 - Dec 08 00:56
+ANC - Hotel Captain Cook
+24:39h
+Dec 08 01:40 - Dec 08 06:09
+AS 98 Pos AC Block
+ANC - SEA FA 73W 3:29h`;

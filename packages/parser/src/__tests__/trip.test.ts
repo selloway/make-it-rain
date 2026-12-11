@@ -10,6 +10,7 @@ import { parseTripText, parseTripTexts } from '../trip.js';
 import {
   TRIP_011397_FORMAT1,
   TRIP_011397_FORMAT2,
+  TRIP_002334_FORMAT1,
   TRIP_002334_FORMAT2,
   TRIP_30030_FORMAT1,
   TRIP_30030_FORMAT1_OCR_NOISE,
@@ -182,6 +183,73 @@ describe('Trip 002334 — Dec 6–10, 2026, IROPS over-duty (Rainmaker ground tr
     expect(result.total).toBe(2975.54);
     const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));
     expect(byLabel['3x premium']).toBe(221.18);
+  });
+
+  it('prices the JNU wait as stranded, not ground delay, when both pages are uploaded', () => {
+    const parsed = parseTripTexts([TRIP_002334_FORMAT1, TRIP_002334_FORMAT2]);
+    expect(parsed.strandedMinutes).toBe(546);
+    expect(parsed.groundDelayMinutes).toBe(0);
+    expect(parsed.strandedSitReductionTfp).toBe(1);
+    expect(parsed.sits).toBe(2);
+    expect(parsed.premiumMultiplier).toBe(3);
+    const result = calculateTripPay({ ...parsed, rate: 61.44 });
+    expect(result.total).toBe(3036.98);
+    const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));
+    expect(byLabel['Stranded pay']).toBe(61.44);
+    expect(byLabel['Delay pay']).toBeUndefined();
+  });
+
+  it('does NOT double-count the delay when the same Crew Access piece is uploaded twice', () => {
+    const parsed = parseTripTexts([
+      TRIP_002334_FORMAT1,
+      TRIP_002334_FORMAT1,
+      TRIP_002334_FORMAT2,
+    ]);
+    expect(parsed.strandedMinutes).toBe(546);
+    expect(parsed.groundDelayMinutes).toBe(0);
+    expect(parsed.sits).toBe(2);
+    expect(parsed.legs.length).toBe(10);
+  });
+
+  it('prices a 2x period and a 3x period as two separate lines (§8.F)', () => {
+    // Day 1: 19:17 duty → 3x on JNU–ANC 1.8 TFP (as in 002334).
+    // Day 2: 13:15 duty → 2x on GEG–SEA 6.5 TFP only. The 2x legs
+    // must NOT be repriced at 3x, and the 3x legs must NOT be
+    // repriced at 2x.
+    const mixed = `Roster Trip Information Alaska
+Trip Id: 009999
+Operates: Only on Sun 06Dec2026 Duty Summary Trip Summary
+Day Flight Departure-Arrival Start End Block A/C Cnx PNR CR/TFP
+Duty start 06:00 Duty: 19:17 Pos: FA
+06Dec 065 SEA-KTN 06:52 07:51 01:59 73W 01:00 2.1/2.1A Block: 05:32 Homebase: SEA
+06Dec 065 KTN-WRG 08:51 09:45 00:54 73W 00:32 1.0/1.0A Rest: 24:39 Duty Time: 32:32
+06Dec 065 WRG-PSG 10:17 10:37 00:20 73W 01:02 1.0/1.0A Subtotal CR/TFP: 6.9/6.9A Block Time: 17:33
+06Dec 065 PSG-JNU 11:39 12:17 00:38 73W 10:04 1.0/1.0A Sit Pay: 1.0/1.0 Subtotal CR/TFP: 18.5/18.5A
+06Dec 065 JNU-ANC 22:21 00:02 01:41 73W 1.8/1.8A Boarding Pay: 0.0/2.5 Sit Pay: 1.0/1.0
+Duty end 00:17 Total CR/TFP: 7.9/10.4 Boarding Pay: 0.0/4.5
+Total CR/TFP: 24.0/24.0
+Trip Days: 2
+TAFB: 37:15
+Duty start 06:00 Duty: 13:15
+07Dec 065 ANC-SEA 06:52 07:51 01:59 73W 01:00 2.1/2.1A Block: 11:53
+07Dec 065 SEA-PDX 08:51 09:45 00:54 73W 00:32 1.0/1.0A Rest: 24:39
+07Dec 065 PDX-GEG 10:17 12:17 02:00 73W 00:43 2.0/2.0A Subtotal CR/TFP: 11.6/11.6A
+07Dec 065 GEG-SEA 13:00 19:00 06:00 73W 6.5/6.5A
+Duty end 19:15 Subtotal CR/TFP: 11.6/11.6A
+Sit Pay: 0.0/0.0
+Boarding Pay: 0.0/2.0
+Total CR/TFP: 11.6/13.6
+Created 07Dec2026 15:48 (SEA) by 1055201 1(2)`;
+    const parsed = parseTripText(mixed);
+    expect(parsed.premiumSegments).toEqual([
+      { multiplier: 3, baseTfp: 1.8 },
+      { multiplier: 2, baseTfp: 6.5 },
+    ]);
+    const result = calculateTripPay({ ...parsed, rate: 61.44 });
+    const byLabel = Object.fromEntries(result.lines.map((l) => [l.label, l.amount]));
+    expect(byLabel['3x premium']).toBe(221.18);
+    expect(byLabel['2x premium']).toBe(399.36);
+    expect(result.total).toBe(2273.4);
   });
 });
 

@@ -11,7 +11,7 @@
  */
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import type { Pool, QueryResultRow } from 'pg';
-import { calculateTripPay, type PayLine, type PremiumMultiplier } from '@make-it-rain/pay-engine';
+import { calculateTripPay, type PayLine, type PremiumMultiplier, type PremiumSegment } from '@make-it-rain/pay-engine';
 import { getPool } from './db.js';
 import {
   createSession,
@@ -145,12 +145,14 @@ interface TripRecord {
   tafbMinutes: number;
   premiumMultiplier: number;
   premiumBaseTfp: number | null;
+  premiumSegments?: { multiplier: number; baseTfp?: number | undefined }[];
   aPayTfp: number;
   intlTfp: number;
   reserveFlownTfp: number;
   blockDelayMinutes: number;
   groundDelayMinutes: number;
   strandedMinutes: number;
+  strandedSitReductionTfp: number;
   totalCents: number;
   lines: PayLine[];
   details: TripDetails | null;
@@ -186,7 +188,7 @@ const TRIP_COLUMNS = `t.id, t.month_id, to_char(t.trip_date, 'YYYY-MM-DD') AS tr
   t.trip_number, t.base_tfp, t.mpr_top_up_tfp, t.sits, t.boardings,
   t.tafb_minutes, t.premium_multiplier, t.premium_base_tfp, t.a_pay_tfp,
   t.intl_tfp, t.reserve_flown_tfp, t.block_delay_minutes,
-  t.ground_delay_minutes, t.stranded_minutes, t.total_cents, t.lines, t.details`;
+  t.ground_delay_minutes, t.stranded_minutes, t.stranded_sit_reduction_tfp, t.total_cents, t.lines, t.details`;
 
 function toTripRecord(row: QueryResultRow): TripRecord {
   return {
@@ -207,6 +209,7 @@ function toTripRecord(row: QueryResultRow): TripRecord {
     blockDelayMinutes: Number(row.block_delay_minutes),
     groundDelayMinutes: Number(row.ground_delay_minutes),
     strandedMinutes: Number(row.stranded_minutes),
+    strandedSitReductionTfp: Number(row.stranded_sit_reduction_tfp ?? 0),
     totalCents: Number(row.total_cents),
     lines: (row.lines ?? []) as PayLine[],
     details: (row.details ?? null) as TripDetails | null,
@@ -266,6 +269,7 @@ interface TripDetails {
   layovers: string[];
   dutyMinutes: number | null;
   tripDays: number | null;
+  premiumSegments?: { multiplier: number; baseTfp?: number | undefined }[];
 }
 
 interface ParsedTripInput {
@@ -278,12 +282,14 @@ interface ParsedTripInput {
   tafbMinutes: number;
   premiumMultiplier: PremiumMultiplier;
   premiumBaseTfp: number | null;
+  premiumSegments?: { multiplier: number; baseTfp?: number | undefined }[];
   aPayTfp: number;
   intlTfp: number;
   reserveFlownTfp: number;
   blockDelayMinutes: number;
   groundDelayMinutes: number;
   strandedMinutes: number;
+  strandedSitReductionTfp: number;
   details: TripDetails | null;
 }
 
@@ -311,6 +317,18 @@ function parseTripBody(body: unknown): ParsedTripInput {
       pick(body, 'premiumBaseTfp', 'premium_base_tfp'),
       'premiumBaseTfp',
     ),
+    premiumSegments: Array.isArray((body as Record<string, unknown>).premiumSegments)
+      ? ((body as Record<string, unknown>).premiumSegments as unknown[])
+          .filter(isRecord)
+          .map((seg) => ({
+            multiplier: Number(seg.multiplier),
+            baseTfp:
+              seg.baseTfp === undefined || seg.baseTfp === null
+                ? undefined
+                : Number(seg.baseTfp),
+          }))
+          .filter((seg) => [1.5, 2, 2.5, 3].includes(seg.multiplier))
+      : undefined,
     aPayTfp: asOptionalNumber(pick(body, 'aPayTfp', 'a_pay_tfp'), 'aPayTfp') ?? 0,
     intlTfp: asOptionalNumber(pick(body, 'intlTfp', 'intl_tfp'), 'intlTfp') ?? 0,
     reserveFlownTfp:
@@ -327,6 +345,11 @@ function parseTripBody(body: unknown): ParsedTripInput {
       pick(body, 'strandedMinutes', 'stranded_minutes'),
       'strandedMinutes',
     ),
+    strandedSitReductionTfp:
+      asOptionalNumber(
+        pick(body, 'strandedSitReductionTfp', 'stranded_sit_reduction_tfp'),
+        'strandedSitReductionTfp',
+      ) ?? 0,
     details: parseTripDetails(body.details),
   };
 }
@@ -349,8 +372,27 @@ function parseTripDetails(raw: unknown): TripDetails | null {
     ? raw.layovers.slice(0, 10).map((x) => str(x, 4)).filter(Boolean)
     : [];
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const premiumSegments = Array.isArray(raw.premiumSegments)
+    ? raw.premiumSegments
+        .filter(isRecord)
+        .map((s) => {
+          const m = num(s.multiplier);
+          return m !== null && [1.5, 2, 2.5, 3].includes(m)
+            ? { multiplier: m, baseTfp: num(s.baseTfp) ?? undefined }
+            : null;
+        })
+        .filter(
+          (s): s is { multiplier: number; baseTfp: number | undefined } => s !== null,
+        )
+    : [];
   if (legs.length === 0 && layovers.length === 0) return null;
-  return { legs, layovers, dutyMinutes: num(raw.dutyMinutes), tripDays: num(raw.tripDays) };
+  return {
+    legs,
+    layovers,
+    dutyMinutes: num(raw.dutyMinutes),
+    tripDays: num(raw.tripDays),
+    premiumSegments: premiumSegments.length > 0 ? premiumSegments : undefined,
+  };
 }
 
 function priceTrip(input: ParsedTripInput, rate: number): { totalCents: number; lines: PayLine[] } {
@@ -365,12 +407,14 @@ function priceTrip(input: ParsedTripInput, rate: number): { totalCents: number; 
     tafbMinutes: input.tafbMinutes,
     premiumMultiplier: input.premiumMultiplier,
     premiumBaseTfp: input.premiumBaseTfp ?? undefined,
+    premiumSegments: input.premiumSegments as PremiumSegment[] | undefined,
     aPayTfp: input.aPayTfp,
     intlTfp: input.intlTfp,
     reserveFlownTfp: input.reserveFlownTfp,
     blockDelayMinutes: input.blockDelayMinutes,
     groundDelayMinutes: input.groundDelayMinutes,
     strandedMinutes: input.strandedMinutes,
+    strandedSitReductionTfp: input.strandedSitReductionTfp,
   });
   return { totalCents: Math.round(result.total * 100), lines: result.lines };
 }
@@ -399,6 +443,7 @@ async function insertTrip(
     input.blockDelayMinutes,
     input.groundDelayMinutes,
     input.strandedMinutes,
+    input.strandedSitReductionTfp,
     totalCents,
     JSON.stringify(lines),
     input.details ? JSON.stringify(input.details) : null,
@@ -417,8 +462,9 @@ async function insertTrip(
          premium_base_tfp = $7, a_pay_tfp = $8, intl_tfp = $9,
          reserve_flown_tfp = $10, block_delay_minutes = $11,
          ground_delay_minutes = $12, stranded_minutes = $13,
-         total_cents = $14, lines = $15::jsonb, details = COALESCE($16::jsonb, details), updated_at = now()
-       WHERE id = $17
+         stranded_sit_reduction_tfp = $14,
+         total_cents = $15, lines = $16::jsonb, details = COALESCE($17::jsonb, details), updated_at = now()
+       WHERE id = $18
        RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
       [...values.slice(3), existing.rows[0].id],
     );
@@ -428,8 +474,8 @@ async function insertTrip(
     `INSERT INTO trips (month_id, trip_number, trip_date, base_tfp, mpr_top_up_tfp,
        sits, boardings, tafb_minutes, premium_multiplier, premium_base_tfp,
        a_pay_tfp, intl_tfp, reserve_flown_tfp, block_delay_minutes,
-       ground_delay_minutes, stranded_minutes, total_cents, lines, details)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+       ground_delay_minutes, stranded_minutes, stranded_sit_reduction_tfp, total_cents, lines, details)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
      RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
     values,
   );
@@ -806,7 +852,8 @@ export function createApiRouter(): Router {
            premium_multiplier = $9, premium_base_tfp = $10, a_pay_tfp = $11,
            intl_tfp = $12, reserve_flown_tfp = $13, block_delay_minutes = $14,
            ground_delay_minutes = $15, stranded_minutes = $16,
-           total_cents = $17, lines = $18::jsonb, updated_at = now()
+           stranded_sit_reduction_tfp = $17,
+           total_cents = $18, lines = $19::jsonb, updated_at = now()
          WHERE id = $1
          RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
         [
@@ -826,6 +873,7 @@ export function createApiRouter(): Router {
           input.blockDelayMinutes,
           input.groundDelayMinutes,
           input.strandedMinutes,
+          input.strandedSitReductionTfp,
           totalCents,
           JSON.stringify(lines),
         ],
@@ -1126,7 +1174,8 @@ export function createApiRouter(): Router {
                    premium_multiplier = $8, premium_base_tfp = $9, a_pay_tfp = $10,
                    intl_tfp = $11, reserve_flown_tfp = $12, block_delay_minutes = $13,
                    ground_delay_minutes = $14, stranded_minutes = $15,
-                   total_cents = $16, lines = $17, updated_at = now()
+                   stranded_sit_reduction_tfp = $16,
+                   total_cents = $17, lines = $18, updated_at = now()
                  WHERE id = $1`,
                 [
                   existingTrips[0].id,
@@ -1144,6 +1193,7 @@ export function createApiRouter(): Router {
                   input.blockDelayMinutes,
                   input.groundDelayMinutes,
                   input.strandedMinutes,
+                  input.strandedSitReductionTfp,
                   totalCents,
                   JSON.stringify(lines),
                 ],
