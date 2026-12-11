@@ -1156,7 +1156,7 @@ function parseFormat2(text: string): ParsedTrip {
   if (subtotalTfp !== null && headlineTfp !== null && Math.abs(subtotalTfp + sitTfp + boardingTfp - headlineTfp) > 0.05) {
     headlineTfp = roundTfp(subtotalTfp + sitTfp + boardingTfp);
   }
-  const tafbMatch = text.match(/TAF?B:\s*(\d{1,3}):(\d{2})/);
+  const tafbMatch = text.match(/TAF?B:?\s*(\d{1,3}):(\d{2})/);
   const tafbMinutes =
     tafbMatch !== null ? Number(tafbMatch[1]) * 60 + Number(tafbMatch[2]) : null;
   if (tafbMinutes === null) {

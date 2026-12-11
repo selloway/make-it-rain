@@ -13,6 +13,7 @@ import {
   TRIP_002334_FORMAT1,
   TRIP_002334_FORMAT2,
   TRIP_004659_FORMAT2,
+  TRIP_004659_FORMAT2_CLEAN,
   TRIP_30030_FORMAT1,
   TRIP_30030_FORMAT1_OCR_NOISE,
   TRIP_30030_FORMAT2,
@@ -404,6 +405,26 @@ describe('Trip 004659 — Dec 11–12, 2026, garbled Trip Details OCR', () => {
     // Step 4 ($39.66): base 444.19 + boarding 39.66 + per diem 95.62
     // + intl 16.80 = 596.27. The old card showed 579.47 — the $16.80
     // international pay was missing.
+    expect(calculateTripPay({ ...parsed, rate: 39.66 }).total).toBe(596.27);
+  });
+  it('parses the clean 2x-upscale OCR too (TAFB with no colon)', () => {
+    // The site's first OCR pass upscales 2x and reads this page cleanly
+    // — except "Rest TAFB 34:09" has no colon, which used to throw
+    // "TAFB not found" and send the upload to the garbled second pass.
+    const parsed = parseTripText(TRIP_004659_FORMAT2_CLEAN);
+    expect(parsed.tripNumber).toBe('004659');
+    expect(parsed.legs).toHaveLength(2);
+    expect(parsed.legs[0].from).toBe('SEA');
+    expect(parsed.legs[0].to).toBe('PVR');
+    expect(parsed.legs[0].blockMinutes).toBe(285);
+    expect(parsed.legs[1].from).toBe('PVR');
+    expect(parsed.legs[1].to).toBe('SEA');
+    expect(parsed.legs[1].blockMinutes).toBe(318);
+    expect(parsed.headlineTfp).toBe(12.2);
+    expect(parsed.baseTfp).toBe(11.2);
+    expect(parsed.intlTfp).toBe(11.2);
+    expect(parsed.dutyMinutes).toBe(738);
+    expect(parsed.tafbMinutes).toBe(2049);
     expect(calculateTripPay({ ...parsed, rate: 39.66 }).total).toBe(596.27);
   });
 });

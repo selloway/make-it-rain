@@ -385,3 +385,35 @@ fc 6072 REDACTED
 Rule failures on trip - (0)
 Annotations on trip - (0)
 sted 10D€c2026 22:22 (SEA) by REDACTED (n`;
+
+// Trip 004659 Trip Details, same screenshot OCR'd at 2x upscale (the
+// site's first pass, Dec 10, 2026): clean routes and credits, but
+// "TAFB" with no colon ("Rest TAFB 34:09"). Crew name/IDs redacted.
+export const TRIP_004659_FORMAT2_CLEAN = `EE
+22:22 4 ~ @
+. ol ® i
+Trip Information aska
+Date: 11Dec2026 AIRLINES
+Trip Id: 004659
+Operates: Only on Fri 11Dec2026 Duty Summary Trip Summary
+Day Flight Departure-Arrival Start End Block A/C Cnx PNR CR/TFP
+Duty start 09:35 Duty: 06:00 Crew: 1FC
+11Dec 1430 SEA-PVR 10:35 17:20 04:45 39M 56/56 Block 04:45 Homebase: SEA
+Duty end 17:35 Rest 21:51 Duty Time: 12:18
+Subtotal Sched. / Pay: 5.6/5.6 Block Time: 10:03
+Sheraton Buganvillas Resort 011-52-(322) 226-0404 Sit Pay: 0.0/0.0 Subtotal Sched. / Pay: 11.2/11.2
+Sheraton Buganvillas Resort 3222260404 Boarding Pay: 0.0/0.5 Sit Pay: 0.0/0.0
+Total Sched. / Pay: 5.6/6.1 Boarding Pay: 0.0/1.0
+Duty start 15:26 Duty: 06:18 Total Sched. / Pay: 11.2/12.2
+12Dec 1506 PVR-SEA 16:11 19:29 05:18 9CE 56/56 Block 05:18 Trip Days: 2
+Duty end 19:44 Rest TAFB 34:09
+Subtotal Sched. / Pay: 5.6/5.6 Training Tag:
+Sit Pay: 0.0/0.0
+Boarding Pay: 00/05
+Total Sched. / Pay: 5.6/6.1
+Crew on trip - (1)
+Pos Seniority Crew ID Name
+FC 6072 REDACTED
+Rule failures on trip - (0)
+Annotations on trip - (0)
+Created 10Dec2026 22:22 (SEA) by REDACTED`;
