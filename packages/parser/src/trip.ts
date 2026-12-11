@@ -42,7 +42,11 @@ import type { ParsedLeg, ParsedTrip } from './types.js';
 
 const MONTH_RE = '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
 const TIME_RANGE_RE = new RegExp(
-  `${MONTH_RE}\\s+(\\d{1,2})\\s+(\\d{1,2}:\\d{2})\\s*-\\s*${MONTH_RE}\\s+(\\d{1,2})\\s+(\\d{1,2}:\\d{2})`,
+  // Day and time may be jammed by OCR ("Dec 1112:12") — the space
+  // between them is optional. Trip 37137, Dec 10, 2026: the jammed
+  // leg range matched nothing, so the leg never parsed and Scout lost
+  // duty minutes, block time, boardings — and the layover title.
+  `${MONTH_RE}\\s+(\\d{1,2})\\s*(\\d{1,2}:\\d{2})\\s*-\\s*${MONTH_RE}\\s+(\\d{1,2})\\s*(\\d{1,2}:\\d{2})`,
   'g',
 );
 
@@ -165,7 +169,7 @@ function parseFormat1(text: string): ParsedTrip {
   // Header date range cut off in screenshot but trip number visible:
   // synthesize range from first/last leg ranges.
   if (/Trip[^0-9]{0,40}?\d{5}/.test(text) && !/\(\d+d\)/.test(text.split('Details')[0])) {
-    const legRanges = [...text.matchAll(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2} \d{1,2}:\d{2} - (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2} \d{1,2}:\d{2}/g)];
+    const legRanges = [...text.matchAll(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\s*\d{1,2}:\d{2} - (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\s*\d{1,2}:\d{2}/g)];
     if (legRanges.length > 1) {
       const first = legRanges[0][0].split(' - ')[0];
       const last = legRanges[legRanges.length - 1][0].split(' - ')[1];
@@ -667,6 +671,48 @@ function parseFormat1(text: string): ParsedTrip {
     }
   }
 
+  // Layovers: the hotel rows name them explicitly, but a screenshot
+  // that cuts off below the legs (or a layover row OCR missed) leaves
+  // layovers empty — and Trip Scout then falls back to the trip number
+  // as the card title. Derive the overnight stations from the duty
+  // periods instead: every duty period but the last ends overnight at
+  // its last leg's destination; and when the captured flying doesn't
+  // cover the whole trip, the crew also overnights at the boundary
+  // station (last leg's destination when flying ends early, first
+  // leg's origin when flying starts late). Trip 37137 (Dec 10, 2026):
+  // one SEA→HNL leg captured of a 2-day trip → HNL.
+  {
+    const pushLayover = (s: string) => {
+      if (s && !layovers.includes(s)) layovers.push(s);
+    };
+    dutyGroups.forEach((group, gi) => {
+      if (gi < dutyGroups.length - 1) {
+        const last = group[group.length - 1];
+        if (last) pushLayover(last.leg.to);
+      }
+    });
+    if (dutyGroups.length > 0) {
+      const firstGroup = dutyGroups[0];
+      const lastGroup = dutyGroups[dutyGroups.length - 1];
+      const firstStart = firstGroup[0]?.startAbs;
+      const lastEnd = lastGroup[lastGroup.length - 1]?.endAbs;
+      if (
+        firstStart !== null &&
+        firstStart !== undefined &&
+        Math.floor(firstStart / 1440) > Math.floor(startAbs / 1440)
+      ) {
+        pushLayover(firstGroup[0].leg.from);
+      }
+      if (
+        lastEnd !== null &&
+        lastEnd !== undefined &&
+        Math.floor(lastEnd / 1440) < Math.floor(endAbs / 1440)
+      ) {
+        pushLayover(lastGroup[lastGroup.length - 1].leg.to);
+      }
+    }
+  }
+
   return assemble({
     tripNumber,
     tripDate: isoDate(year, startMonth, startDay),
@@ -836,7 +882,7 @@ function parseFormat2(text: string): ParsedTrip {
   // Header date range cut off in screenshot but trip number visible:
   // synthesize range from first/last leg ranges.
   if (/Trip[^0-9]{0,40}?\d{5}/.test(text) && !/\(\d+d\)/.test(text.split('Details')[0])) {
-    const legRanges = [...text.matchAll(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2} \d{1,2}:\d{2} - (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2} \d{1,2}:\d{2}/g)];
+    const legRanges = [...text.matchAll(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\s*\d{1,2}:\d{2} - (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\s*\d{1,2}:\d{2}/g)];
     if (legRanges.length > 1) {
       const first = legRanges[0][0].split(' - ')[0];
       const last = legRanges[legRanges.length - 1][0].split(' - ')[1];

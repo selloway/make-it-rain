@@ -17,6 +17,7 @@ import {
   TRIP_30030_FORMAT2,
   TRIP_40033_FORMAT1,
   TRIP_46071_FORMAT2,
+  TRIP_37137_FORMAT1,
 } from './fixtures.js';
 
 const RATE_NOV_2026 = 43.78; // Yr 5 step rate, effective 2026-03-02
@@ -317,6 +318,38 @@ describe('Trip 46071 — Dec 6–8, 2026, "Sched. / Pay" totals variant', () => 
     expect(() => parseTripTexts([unreadable002334, TRIP_002334_FORMAT1])).toThrow(
       /Trip Summary totals not found/,
     );
+  });
+});
+
+describe('Trip 37137 — Dec 11–12, 2026, jammed leg date range', () => {
+  it('parses the leg even when OCR jams day and time ("Dec 1112:12")', () => {
+    const parsed = parseTripText(TRIP_37137_FORMAT1);
+    expect(parsed.tripNumber).toBe('37137');
+    expect(parsed.tripDate).toBe('2026-12-11');
+    expect(parsed.headlineTfp).toBe(15.2);
+    expect(parsed.legs).toHaveLength(1);
+    expect(parsed.legs[0].flight).toBe('AS 626');
+    expect(parsed.legs[0].from).toBe('SEA');
+    expect(parsed.legs[0].to).toBe('HNL');
+    expect(parsed.legs[0].pos).toBe('FD');
+    expect(parsed.legs[0].blockMinutes).toBe(395);
+    expect(parsed.boardings).toBe(1);
+    expect(parsed.baseTfp).toBe(14.7);
+    expect(parsed.dutyMinutes).toBe(350);
+    expect(parsed.tafbMinutes).toBe(2159);
+    expect(parsed.tripDays).toBe(2);
+  });
+
+  it('derives the layover from the legs so Scout titles HNL, not the trip number', () => {
+    const parsed = parseTripText(TRIP_37137_FORMAT1);
+    expect(parsed.layovers).toEqual(['HNL']);
+  });
+
+  it('prices the same total as before the fix — only the split changes', () => {
+    // Headline 15.2 = base 14.7 + boarding 0.5; the total is unchanged,
+    // but duty/block/boardings now exist for Scout's per-duty stats.
+    const parsed = parseTripText(TRIP_37137_FORMAT1);
+    expect(calculateTripPay({ ...parsed, rate: 43.78 }).total).toBe(766.21);
   });
 });
 

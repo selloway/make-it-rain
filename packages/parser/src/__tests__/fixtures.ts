@@ -298,6 +298,29 @@ Dec 08 01:40 - Dec 08 06:09
 AS 98 Pos AC Block
 ANC - SEA FA 73W 3:29h`;
 
+// Trip 37137 — Dec 11–12, 2026, Crew Access (Sera's paste, Dec 10, 2026).
+// The leg range reads "Dec 1112:12" — OCR jammed the day and time
+// together, so the leg never parsed: no duty, no block, no boardings,
+// and no layover for the Scout title.
+export const TRIP_37137_FORMAT1 = `Dec 11 11:12 - Dec 12 23:11 (2d)
+
+- Trip Pos Stn Layovers
+Pa
+37137 |FD SEA HNL =3
+21:20h GN
+CR/TFP 15.2 FAR block time 12:24h
+CrewToCrew v
+EELS Trade Offers
+
+Advertise Remark Trade for one leg each way w/ shorter
+legs?
+
+Dec 1112:12 - Dec 11 16:47
+& AS 626 Pos AC Block Vv
+
+SEA - HNL|FD 8CE 6:35h
+`;
+
 // Trip 46071 — Dec 6–8, 2026, Trip Details page (Sera's paste, Dec 10, 2026).
 // Same Dec 6–8 flying as 002334 but its own trip: 3 days, TAFB 48:24.
 // This page labels the totals "Sched. / Pay" instead of "CR/TFP" — the
