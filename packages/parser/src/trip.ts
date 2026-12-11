@@ -694,7 +694,7 @@ function parseFormat2(text: string): ParsedTrip {
     const dayMatch = line.match(/^(\d{2})(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/);
     if (!dayMatch) continue;
     const tokens = line.split(/\s+/);
-    const routeIdx = tokens.findIndex((t) => /^[A-Z]{3}-[A-Z]{3}$/.test(t));
+    const routeIdx = tokens.findIndex((t) => /^[A-Z]{2,3}-[A-Z]{2,3}$/.test(t));
     if (routeIdx < 0) continue;
     const flightTokens = tokens.slice(1, routeIdx);
     if (flightTokens.length === 0) continue;
@@ -708,7 +708,7 @@ function parseFormat2(text: string): ParsedTrip {
     // CR/TFP pair is the trailing "X / Y".
     const pairMatch = line.match(/([\d.,]+)\s*\/\s*([\d.,]+)/);
     if (!pairMatch) continue;
-    let creditedTfp = cleanNumber(pairMatch[2]); if (creditedTfp !== null && creditedTfp >= 20) creditedTfp = creditedTfp / 10;
+    let creditedTfp = cleanNumber(pairMatch[2]); if (creditedTfp !== null && creditedTfp >= 10) creditedTfp = creditedTfp / 10;
     if (creditedTfp === null) continue;
     // Block is the first H:MM token after the end time; "-" means none.
     let blockMinutes: number | null = null;
@@ -745,6 +745,12 @@ function parseFormat2(text: string): ParsedTrip {
       tripDate = isoDate(year, MONTHS[dayMatch[2].toLowerCase()], Number(dayMatch[1]));
     }
   }
+  // Fill stations OCR truncated (e.g. SEA-SC for SEA-SJC): a leg departs
+  // where the previous arrived, and arrives where the next departs.
+  legs.forEach((l, i) => {
+    if (l.from.length < 3 && i > 0) l.from = legs[i - 1].to;
+    if (l.to.length < 3 && i + 1 < legs.length) l.to = legs[i + 1].from;
+  });
   if (legs.length === 0) {
     throw new Error('Could not read this roster: no flight rows found.');
   }
@@ -758,7 +764,9 @@ function parseFormat2(text: string): ParsedTrip {
     const values: number[] = [];
     let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
-      let v = cleanNumber(second ? m[2] : m[1]); if (v !== null && v >= 40) v = v / 10;
+      const tok = second ? m[2] : m[1];
+      let v = cleanNumber(tok);
+      if (v !== null && !tok.includes('.') && !tok.includes(',') && v >= 10) v = v / 10;
       if (v !== null) values.push(v);
     }
     if (values.length === 0) return null;
@@ -769,8 +777,9 @@ function parseFormat2(text: string): ParsedTrip {
     const values: number[] = [];
     let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
-      let v = cleanNumber(second ? m[2] : m[1]);
-      if (v !== null && v >= 40) v = v / 10;
+      const tok = second ? m[2] : m[1];
+      let v = cleanNumber(tok);
+      if (v !== null && !tok.includes('.') && !tok.includes(',') && v >= 10) v = v / 10;
       if (v !== null) values.push(v);
     }
     return values;
@@ -780,9 +789,15 @@ function parseFormat2(text: string): ParsedTrip {
   if (subtotalTfp === null || Math.abs(subtotalTfp - legCredits) > 3) {
     subtotalTfp = pickTripValue('Subtotal CR/TFP', true);
   }
-  const sitTfp = pickTripValue('Sit Pay', false) ?? 0;
   const boardingTfp = pickTripValue('Boarding Pay', true) ?? 0;
   let headlineTfp = pickTripValue('Total CR/TFP', true);
+  // Sit Pay is printed per duty day AND as a trip total, and OCR often
+  // drops its decimal (2.0 -> 20). Reconcile from the trip totals instead:
+  // sit = total - subtotal - boarding. Prefer it when it is sensible.
+  const pickedSit = pickTripValue('Sit Pay', false) ?? 0;
+  const reconciledSit = subtotalTfp !== null && headlineTfp !== null
+    ? roundTfp(headlineTfp - subtotalTfp - boardingTfp) : null;
+  const sitTfp = reconciledSit !== null && reconciledSit >= 0 && reconciledSit <= 10 ? reconciledSit : pickedSit;
 
   if (subtotalTfp !== null && headlineTfp !== null && Math.abs(subtotalTfp + sitTfp + boardingTfp - headlineTfp) > 0.05) {
     headlineTfp = roundTfp(subtotalTfp + sitTfp + boardingTfp);
