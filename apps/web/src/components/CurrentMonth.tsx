@@ -446,6 +446,35 @@ export default function CurrentMonth(props: CurrentMonthProps) {
   const set = <K extends keyof TripForm>(key: K, value: TripForm[K]) =>
     setForm((f) => (f ? { ...f, [key]: value } : f));
 
+  // Flown TFP for the reassignment comparison (§10.R.4.g.6: MPR top-up
+  // and Sit Pay are excluded — base already excludes sit/boarding).
+  // Actual flying is what was flown, so prefill it when the toggle is
+  // switched on instead of leaving 0 and pricing a $0.00 premium.
+  const flownTfp = (f: TripForm) => Math.max(0, Math.round((f.baseTfp - f.mprTopUpTfp) * 10) / 10);
+  const toggleReassign = (on: boolean) => {
+    setForm((f) => {
+      if (!f) return f;
+      if (on && f.reassignActual <= 0) {
+        return { ...f, reassignOn: true, reassignActual: flownTfp(f) };
+      }
+      return { ...f, reassignOn: on };
+    });
+  };
+
+  // Warnings the form itself can see (the parser can't): reassignment
+  // left at 0 flying, and reassignment replacing an over-duty premium.
+  const formWarnings: string[] = [];
+  if (form?.reassignOn && form.reassignActual <= 0 && form.reassignScheduled <= 0) {
+    formWarnings.push(
+      'Reassignment is on but actual and scheduled flying are both 0, so the 1.5x premium pays $0. Enter the flying TFP, or turn reassignment off.',
+    );
+  }
+  if (form?.reassignOn && (form.premiumSegments?.length ?? 0) > 0) {
+    formWarnings.push(
+      'Reassignment replaces the over-duty premium — this trip prices at 1.5x on the reassignment flying, not the over-duty rate.',
+    );
+  }
+
   return (
     <div>
       {previewUrl ? (
@@ -693,9 +722,12 @@ export default function CurrentMonth(props: CurrentMonthProps) {
       {form ? (
         <div className="card">
           <p className="section-label">Review trip</p>
-          {parsed?.warnings?.length ? (
+          {parsed?.warnings?.length || formWarnings.length ? (
             <div className="notice notice-warn">
-              {parsed.warnings.map((w) => (
+              {parsed?.warnings?.map((w) => (
+                <p key={w}>{w}</p>
+              ))}
+              {formWarnings.map((w) => (
                 <p key={w}>{w}</p>
               ))}
             </div>
@@ -872,7 +904,7 @@ export default function CurrentMonth(props: CurrentMonthProps) {
               type="checkbox"
               className="switch"
               checked={form.reassignOn}
-              onChange={(e) => set('reassignOn', e.target.checked)}
+              onChange={(e) => toggleReassign(e.target.checked)}
               aria-label="Reassignment pay"
             />
           </div>
