@@ -284,6 +284,264 @@ describe('months and trips', () => {
   });
 });
 
+describe('saved-trip editor', () => {
+  async function setupTrip(prefix: string, trip: Record<string, unknown> = TRIP_30030) {
+    const token = await signup(uniqueUsername(prefix));
+    const month = await request(app)
+      .post('/api/months')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ bidMonth: '2026-11', rate: 43.78, netPct: 60 });
+    expect(month.status).toBe(200);
+    const saved = await request(app)
+      .post(`/api/months/${month.body.id}/trips`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(trip);
+    expect(saved.status).toBe(201);
+    return { token, monthId: month.body.id as string, trip: saved.body };
+  }
+
+  it('manual edit sets Edited, preserves legs, and edits then clears premium segments', async () => {
+    const details = {
+      legs: [
+        { flight: '123', from: 'SEA', to: 'ANC', depart: '08:00', arrive: '11:30', pos: 'FA' },
+      ],
+      layovers: ['ANC'],
+      dutyMinutes: 600,
+      tripDays: 2,
+      premiumSegments: [
+        { multiplier: 2, baseTfp: 2 },
+        { multiplier: 3, baseTfp: 1 },
+      ],
+    };
+    const { token, trip } = await setupTrip('editseg', { ...TRIP_30030, details });
+    // Segments price instead of a single premium: 2x on 2 + 3x on 1
+    // adds (2 + 2) × $43.78 = $175.12 to the $662.84 base trip.
+    expect(trip.totalCents).toBe(83796);
+    expect(trip.manuallyEdited).toBe(false);
+    expect(trip.details.legs).toEqual(details.legs);
+
+    const edited = await request(app)
+      .put(`/api/trips/${trip.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        ...TRIP_30030,
+        premiumSegments: [{ multiplier: 2.5, baseTfp: 4 }],
+      });
+    expect(edited.status).toBe(200);
+    expect(edited.body.manuallyEdited).toBe(true);
+    // 2.5x on 4 adds 1.5 × 4 × $43.78 = $262.68.
+    expect(edited.body.totalCents).toBe(92552);
+    expect(edited.body.details.legs).toEqual(details.legs);
+    expect(edited.body.details.premiumSegments).toEqual([{ multiplier: 2.5, baseTfp: 4 }]);
+
+    const cleared = await request(app)
+      .put(`/api/trips/${trip.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...TRIP_30030, premiumSegments: [] });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.manuallyEdited).toBe(true);
+    expect(cleared.body.totalCents).toBe(66284);
+    expect(cleared.body.details.legs).toEqual(details.legs);
+    expect(cleared.body.details.premiumSegments).toBeUndefined();
+
+    const state = await request(app)
+      .get('/api/state')
+      .set('Authorization', `Bearer ${token}`);
+    expect(state.body.months[0].trips[0].manuallyEdited).toBe(true);
+    expect(state.body.months[0].trips[0].details.legs).toEqual(details.legs);
+  });
+
+  it('reassignment prices and persists on add, edit, and clear; plain 1.5x is not inferred', async () => {
+    const plain = await setupTrip('plain15', { ...TRIP_30030, premiumMultiplier: 1.5 });
+    expect(plain.trip.reassignment).toBeNull();
+
+    const { token, trip } = await setupTrip('reassign', {
+      ...TRIP_30030,
+      reassignment: { actualFlyingTfp: 8, scheduledFlyingTfp: 10 },
+    });
+    // Greater flying is 10; reassignment adds 0.5 × 10 × $43.78 = $218.90.
+    expect(trip.totalCents).toBe(88174);
+    expect(trip.reassignment).toEqual({ actualFlyingTfp: 8, scheduledFlyingTfp: 10 });
+    expect(trip.manuallyEdited).toBe(false);
+
+    const edited = await request(app)
+      .put(`/api/trips/${trip.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        ...TRIP_30030,
+        reassignment: { actualFlyingTfp: 12, scheduledFlyingTfp: 10 },
+      });
+    expect(edited.status).toBe(200);
+    expect(edited.body.manuallyEdited).toBe(true);
+    expect(edited.body.reassignment).toEqual({ actualFlyingTfp: 12, scheduledFlyingTfp: 10 });
+    // 0.5 × 12 × $43.78 = $262.68 over the base trip.
+    expect(edited.body.totalCents).toBe(92552);
+
+    const cleared = await request(app)
+      .put(`/api/trips/${trip.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...TRIP_30030, reassignment: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.reassignment).toBeNull();
+    expect(cleared.body.totalCents).toBe(66284);
+  });
+
+  it('date edit moves months at the target rate and rejects a duplicate', async () => {
+    const { token, monthId, trip } = await setupTrip('move');
+    const december = await request(app)
+      .post('/api/months')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ bidMonth: '2026-12', rate: 50, netPct: 70 });
+    expect(december.status).toBe(200);
+
+    const moved = await request(app)
+      .put(`/api/trips/${trip.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...TRIP_30030, tripDate: '2026-12-02' });
+    expect(moved.status).toBe(200);
+    expect(moved.body.monthId).toBe(december.body.id);
+    expect(moved.body.manuallyEdited).toBe(true);
+    // At $50/TFP: base $500 + sit $50 + boarding $75 + per diem $115.59.
+    expect(moved.body.totalCents).toBe(74059);
+
+    const duplicateSource = await request(app)
+      .post(`/api/months/${monthId}/trips`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...TRIP_30030, tripNumber: '30031' });
+    expect(duplicateSource.status).toBe(201);
+    const duplicate = await request(app)
+      .put(`/api/trips/${duplicateSource.body.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...TRIP_30030, tripNumber: '30030', tripDate: '2026-12-02' });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error).toMatch(/already saved in 2026-12/);
+
+    const state = await request(app)
+      .get('/api/state')
+      .set('Authorization', `Bearer ${token}`);
+    const november = state.body.months.find((m: { bidMonth: string }) => m.bidMonth === '2026-11');
+    const decemberState = state.body.months.find(
+      (m: { bidMonth: string }) => m.bidMonth === '2026-12',
+    );
+    expect(november.trips.map((t: { tripNumber: string }) => t.tripNumber)).toEqual(['30031']);
+    expect(decemberState.trips.map((t: { tripNumber: string }) => t.tripNumber)).toEqual(['30030']);
+  });
+
+  it('date edit creates a missing target month from the profile rate and net', async () => {
+    const { token, trip } = await setupTrip('movecreate');
+    const profile = await request(app)
+      .post('/api/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ seniorityStep: null, customRate: 50, netPctMode: 'custom', netPct: 70 });
+    expect(profile.status).toBe(200);
+
+    const moved = await request(app)
+      .put(`/api/trips/${trip.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...TRIP_30030, tripDate: '2027-01-02' });
+    expect(moved.status).toBe(200);
+    expect(moved.body.totalCents).toBe(74059);
+
+    const state = await request(app)
+      .get('/api/state')
+      .set('Authorization', `Bearer ${token}`);
+    const january = state.body.months.find((m: { bidMonth: string }) => m.bidMonth === '2027-01');
+    expect(january.rate).toBe(50);
+    expect(january.netPct).toBe(70);
+    expect(january.trips).toHaveLength(1);
+  });
+
+  it('screenshot re-upload resets Edited and clears stored reassignment', async () => {
+    const { token, monthId, trip } = await setupTrip('reupload');
+    const edited = await request(app)
+      .put(`/api/trips/${trip.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        ...TRIP_30030,
+        boardings: 2,
+        reassignment: { actualFlyingTfp: 10, scheduledFlyingTfp: 9 },
+      });
+    expect(edited.body.manuallyEdited).toBe(true);
+    expect(edited.body.reassignment).not.toBeNull();
+
+    const reuploaded = await request(app)
+      .post(`/api/months/${monthId}/trips`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(TRIP_30030);
+    expect(reuploaded.status).toBe(201);
+    expect(reuploaded.body.updated).toBe(true);
+    expect(reuploaded.body.id).toBe(trip.id);
+    expect(reuploaded.body.manuallyEdited).toBe(false);
+    expect(reuploaded.body.reassignment).toBeNull();
+    expect(reuploaded.body.totalCents).toBe(66284);
+  });
+
+  it('import resets Edited while persisting imported reassignment', async () => {
+    const { token, trip } = await setupTrip('importedit');
+    const edited = await request(app)
+      .put(`/api/trips/${trip.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...TRIP_30030, boardings: 2 });
+    expect(edited.body.manuallyEdited).toBe(true);
+
+    const imported = await request(app)
+      .post('/api/import')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        state: {
+          months: [
+            {
+              bidMonth: '2026-11',
+              rate: 43.78,
+              netPct: 60,
+              trips: [
+                {
+                  ...TRIP_30030,
+                  reassignment: { actualFlyingTfp: 8, scheduledFlyingTfp: 10 },
+                },
+              ],
+              credits: [],
+            },
+          ],
+        },
+      });
+    expect(imported.status).toBe(200);
+
+    const state = await request(app)
+      .get('/api/state')
+      .set('Authorization', `Bearer ${token}`);
+    const saved = state.body.months[0].trips[0];
+    expect(saved.manuallyEdited).toBe(false);
+    expect(saved.reassignment).toEqual({ actualFlyingTfp: 8, scheduledFlyingTfp: 10 });
+    expect(saved.totalCents).toBe(88174);
+  });
+
+  it('rejects invalid manual-edit figures', async () => {
+    const { token, trip } = await setupTrip('editvalid');
+    for (const body of [
+      { ...TRIP_30030, tripDate: '2026-02-30' },
+      { ...TRIP_30030, baseTfp: 5, mprTopUpTfp: 6 },
+      { ...TRIP_30030, aPayTfp: -1 },
+      { ...TRIP_30030, premiumMultiplier: 2, premiumBaseTfp: -1 },
+      { ...TRIP_30030, premiumSegments: [{ multiplier: 2, baseTfp: -1 }] },
+      { ...TRIP_30030, reassignment: { actualFlyingTfp: -1, scheduledFlyingTfp: 10 } },
+      { ...TRIP_30030, strandedMinutes: -5 },
+      { ...TRIP_30030, baseTfp: 100000 },
+      { ...TRIP_30030, strandedSitReductionTfp: 1000 },
+      {
+        ...TRIP_30030,
+        premiumSegments: Array.from({ length: 11 }, () => ({ multiplier: 2, baseTfp: 1 })),
+      },
+    ]) {
+      const res = await request(app)
+        .put(`/api/trips/${trip.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(body);
+      expect(res.status).toBe(400);
+    }
+  });
+});
+
 describe('credits', () => {
   it('credit add prices at the month rate and counts toward TFP and gross', async () => {
     const token = await signup(uniqueUsername('cred'));

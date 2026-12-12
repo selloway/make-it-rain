@@ -11,7 +11,14 @@
  */
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import type { Pool, QueryResultRow } from 'pg';
-import { calculateTripPay, type PayLine, type PremiumMultiplier, type PremiumSegment } from '@make-it-rain/pay-engine';
+import {
+  calculateTripPay,
+  getStepRate,
+  stepForDate,
+  type PayLine,
+  type PremiumMultiplier,
+  type PremiumSegment,
+} from '@make-it-rain/pay-engine';
 import { getPool } from './db.js';
 import {
   createSession,
@@ -88,8 +95,8 @@ function asOptionalNumber(value: unknown, field: string): number | null {
 
 function asInt(value: unknown, field: string, min = 0): number {
   const n = asNumber(value, field);
-  if (!Number.isInteger(n) || n < min) {
-    throw badRequest(`"${field}" must be a whole number of at least ${min}.`);
+  if (!Number.isInteger(n) || n < min || n > 2147483647) {
+    throw badRequest(`"${field}" must be a whole number between ${min} and 2147483647.`);
   }
   return n;
 }
@@ -116,10 +123,37 @@ function asBidMonth(value: unknown, field: string): string {
 
 function asTripDate(value: unknown, field: string): string {
   const s = asNonEmptyString(value, field);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(`${s}T00:00:00Z`))) {
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) throw badRequest(`"${field}" must be a valid date like "2026-11-02".`);
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
     throw badRequest(`"${field}" must be a valid date like "2026-11-02".`);
   }
   return s;
+}
+
+function asNonnegativeNumber(value: unknown, field: string, max = 99999.9): number {
+  const n = asNumber(value, field);
+  if (n < 0 || n > max) {
+    throw badRequest(`"${field}" must be between 0 and ${max}.`);
+  }
+  // TFP columns store one decimal; round before pricing so the saved
+  // total and a reopened editor agree.
+  return Math.round(n * 10) / 10;
+}
+
+function asOptionalNonnegativeNumber(
+  value: unknown,
+  field: string,
+  max = 99999.9,
+): number | null {
+  if (value === undefined || value === null) return null;
+  return asNonnegativeNumber(value, field, max);
 }
 
 function asPremiumMultiplier(value: unknown): PremiumMultiplier {
@@ -145,7 +179,6 @@ interface TripRecord {
   tafbMinutes: number;
   premiumMultiplier: number;
   premiumBaseTfp: number | null;
-  premiumSegments?: { multiplier: number; baseTfp?: number | undefined }[];
   aPayTfp: number;
   intlTfp: number;
   reserveFlownTfp: number;
@@ -153,6 +186,8 @@ interface TripRecord {
   groundDelayMinutes: number;
   strandedMinutes: number;
   strandedSitReductionTfp: number;
+  reassignment: { actualFlyingTfp: number; scheduledFlyingTfp: number } | null;
+  manuallyEdited: boolean;
   totalCents: number;
   lines: PayLine[];
   details: TripDetails | null;
@@ -188,7 +223,9 @@ const TRIP_COLUMNS = `t.id, t.month_id, to_char(t.trip_date, 'YYYY-MM-DD') AS tr
   t.trip_number, t.base_tfp, t.mpr_top_up_tfp, t.sits, t.boardings,
   t.tafb_minutes, t.premium_multiplier, t.premium_base_tfp, t.a_pay_tfp,
   t.intl_tfp, t.reserve_flown_tfp, t.block_delay_minutes,
-  t.ground_delay_minutes, t.stranded_minutes, t.stranded_sit_reduction_tfp, t.total_cents, t.lines, t.details`;
+  t.ground_delay_minutes, t.stranded_minutes, t.stranded_sit_reduction_tfp,
+  t.reassignment_actual_tfp, t.reassignment_scheduled_tfp, t.manually_edited,
+  t.total_cents, t.lines, t.details`;
 
 function toTripRecord(row: QueryResultRow): TripRecord {
   return {
@@ -210,6 +247,15 @@ function toTripRecord(row: QueryResultRow): TripRecord {
     groundDelayMinutes: Number(row.ground_delay_minutes),
     strandedMinutes: Number(row.stranded_minutes),
     strandedSitReductionTfp: Number(row.stranded_sit_reduction_tfp ?? 0),
+    reassignment:
+      row.reassignment_actual_tfp === null || row.reassignment_actual_tfp === undefined ||
+      row.reassignment_scheduled_tfp === null || row.reassignment_scheduled_tfp === undefined
+        ? null
+        : {
+            actualFlyingTfp: Number(row.reassignment_actual_tfp),
+            scheduledFlyingTfp: Number(row.reassignment_scheduled_tfp),
+          },
+    manuallyEdited: row.manually_edited === true,
     totalCents: Number(row.total_cents),
     lines: (row.lines ?? []) as PayLine[],
     details: (row.details ?? null) as TripDetails | null,
@@ -252,16 +298,6 @@ async function monthForUser(pool: Pool, userId: string, monthId: string) {
   return rows[0] as QueryResultRow | undefined;
 }
 
-async function tripRowForUser(pool: Pool, userId: string, tripId: string) {
-  const { rows } = await pool.query(
-    `SELECT ${TRIP_COLUMNS} FROM trips t
-       JOIN months m ON m.id = t.month_id
-      WHERE t.id = $1 AND m.user_id = $2`,
-    [tripId, userId],
-  );
-  return rows[0] as QueryResultRow | undefined;
-}
-
 // ------------------------------------------------------------ trip pricing
 
 interface TripDetails {
@@ -282,7 +318,7 @@ interface ParsedTripInput {
   tafbMinutes: number;
   premiumMultiplier: PremiumMultiplier;
   premiumBaseTfp: number | null;
-  premiumSegments?: { multiplier: number; baseTfp?: number | undefined }[];
+  premiumSegments: { multiplier: PremiumMultiplier; baseTfp?: number | undefined }[];
   aPayTfp: number;
   intlTfp: number;
   reserveFlownTfp: number;
@@ -290,20 +326,71 @@ interface ParsedTripInput {
   groundDelayMinutes: number;
   strandedMinutes: number;
   strandedSitReductionTfp: number;
+  reassignment: { actualFlyingTfp: number; scheduledFlyingTfp: number } | null;
   details: TripDetails | null;
+}
+
+function parsePremiumSegments(raw: unknown, field: string): ParsedTripInput['premiumSegments'] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw badRequest(`"${field}" must be an array.`);
+  if (raw.length > 10) throw badRequest(`"${field}" can have at most 10 segments.`);
+  return raw.map((seg, i) => {
+    if (!isRecord(seg)) throw badRequest(`"${field}[${i}]" must be an object.`);
+    const multiplier = asPremiumMultiplier(pick(seg, 'multiplier'));
+    if (multiplier <= 1) {
+      throw badRequest(`"${field}[${i}].multiplier" must be 1.5, 2, 2.5 or 3.`);
+    }
+    const baseTfp = asOptionalNonnegativeNumber(
+      pick(seg, 'baseTfp', 'base_tfp'),
+      `${field}[${i}].baseTfp`,
+    );
+    return { multiplier, baseTfp: baseTfp ?? undefined };
+  });
+}
+
+function parseReassignment(body: Record<string, unknown>): ParsedTripInput['reassignment'] {
+  const raw = pick(body, 'reassignment');
+  if (raw === undefined || raw === null) {
+    const actual = pick(body, 'reassignmentActualTfp', 'reassignment_actual_tfp');
+    const scheduled = pick(body, 'reassignmentScheduledTfp', 'reassignment_scheduled_tfp');
+    if (actual === undefined && scheduled === undefined) return null;
+    return {
+      actualFlyingTfp: asNonnegativeNumber(actual, 'reassignmentActualTfp'),
+      scheduledFlyingTfp: asNonnegativeNumber(scheduled, 'reassignmentScheduledTfp'),
+    };
+  }
+  if (!isRecord(raw)) throw badRequest('"reassignment" must be an object or null.');
+  return {
+    actualFlyingTfp: asNonnegativeNumber(
+      pick(raw, 'actualFlyingTfp', 'actual_flying_tfp', 'actualTfp', 'actual_tfp'),
+      'reassignment.actualFlyingTfp',
+    ),
+    scheduledFlyingTfp: asNonnegativeNumber(
+      pick(raw, 'scheduledFlyingTfp', 'scheduled_flying_tfp', 'scheduledTfp', 'scheduled_tfp'),
+      'reassignment.scheduledFlyingTfp',
+    ),
+  };
 }
 
 /** Parse a trip body (camelCase or snake_case) — the ParsedTrip pay fields. */
 function parseTripBody(body: unknown): ParsedTripInput {
   if (!isRecord(body)) throw badRequest('Trip body must be a JSON object.');
   const tripNumber = asNonEmptyString(pick(body, 'tripNumber', 'trip_number'), 'tripNumber');
+  if (tripNumber.length > 20) throw badRequest('"tripNumber" must be 20 characters or fewer.');
   const tripDate = asTripDate(pick(body, 'tripDate', 'trip_date'), 'tripDate');
-  const baseTfp = asNumber(pick(body, 'baseTfp', 'base_tfp'), 'baseTfp');
-  if (baseTfp < 0) throw badRequest('"baseTfp" cannot be negative.');
-  const mprTopUpTfp = asOptionalNumber(pick(body, 'mprTopUpTfp', 'mpr_top_up_tfp'), 'mprTopUpTfp') ?? 0;
-  if (mprTopUpTfp < 0 || mprTopUpTfp > baseTfp) {
+  const baseTfp = asNonnegativeNumber(pick(body, 'baseTfp', 'base_tfp'), 'baseTfp');
+  const mprTopUpTfp =
+    asOptionalNonnegativeNumber(pick(body, 'mprTopUpTfp', 'mpr_top_up_tfp'), 'mprTopUpTfp') ?? 0;
+  if (mprTopUpTfp > baseTfp) {
     throw badRequest('"mprTopUpTfp" must be between 0 and baseTfp.');
   }
+  const details = parseTripDetails(body.details);
+  const hasTopLevelSegments =
+    Object.prototype.hasOwnProperty.call(body, 'premiumSegments') ||
+    Object.prototype.hasOwnProperty.call(body, 'premium_segments');
+  const premiumSegments = hasTopLevelSegments
+    ? parsePremiumSegments(pick(body, 'premiumSegments', 'premium_segments'), 'premiumSegments')
+    : parsePremiumSegments(details?.premiumSegments, 'details.premiumSegments');
   return {
     tripNumber,
     tripDate,
@@ -313,26 +400,18 @@ function parseTripBody(body: unknown): ParsedTripInput {
     boardings: asOptionalInt(pick(body, 'boardings'), 'boardings'),
     tafbMinutes: asOptionalInt(pick(body, 'tafbMinutes', 'tafb_minutes'), 'tafbMinutes'),
     premiumMultiplier: asPremiumMultiplier(pick(body, 'premiumMultiplier', 'premium_multiplier')),
-    premiumBaseTfp: asOptionalNumber(
+    premiumBaseTfp: asOptionalNonnegativeNumber(
       pick(body, 'premiumBaseTfp', 'premium_base_tfp'),
       'premiumBaseTfp',
     ),
-    premiumSegments: Array.isArray((body as Record<string, unknown>).premiumSegments)
-      ? ((body as Record<string, unknown>).premiumSegments as unknown[])
-          .filter(isRecord)
-          .map((seg) => ({
-            multiplier: Number(seg.multiplier),
-            baseTfp:
-              seg.baseTfp === undefined || seg.baseTfp === null
-                ? undefined
-                : Number(seg.baseTfp),
-          }))
-          .filter((seg) => [1.5, 2, 2.5, 3].includes(seg.multiplier))
-      : undefined,
-    aPayTfp: asOptionalNumber(pick(body, 'aPayTfp', 'a_pay_tfp'), 'aPayTfp') ?? 0,
-    intlTfp: asOptionalNumber(pick(body, 'intlTfp', 'intl_tfp'), 'intlTfp') ?? 0,
+    premiumSegments,
+    aPayTfp: asOptionalNonnegativeNumber(pick(body, 'aPayTfp', 'a_pay_tfp'), 'aPayTfp') ?? 0,
+    intlTfp: asOptionalNonnegativeNumber(pick(body, 'intlTfp', 'intl_tfp'), 'intlTfp') ?? 0,
     reserveFlownTfp:
-      asOptionalNumber(pick(body, 'reserveFlownTfp', 'reserve_flown_tfp'), 'reserveFlownTfp') ?? 0,
+      asOptionalNonnegativeNumber(
+        pick(body, 'reserveFlownTfp', 'reserve_flown_tfp'),
+        'reserveFlownTfp',
+      ) ?? 0,
     blockDelayMinutes: asOptionalInt(
       pick(body, 'blockDelayMinutes', 'block_delay_minutes'),
       'blockDelayMinutes',
@@ -346,11 +425,13 @@ function parseTripBody(body: unknown): ParsedTripInput {
       'strandedMinutes',
     ),
     strandedSitReductionTfp:
-      asOptionalNumber(
+      asOptionalNonnegativeNumber(
         pick(body, 'strandedSitReductionTfp', 'stranded_sit_reduction_tfp'),
         'strandedSitReductionTfp',
+        999.9,
       ) ?? 0,
-    details: parseTripDetails(body.details),
+    reassignment: parseReassignment(body),
+    details,
   };
 }
 
@@ -371,21 +452,10 @@ function parseTripDetails(raw: unknown): TripDetails | null {
   const layovers = Array.isArray(raw.layovers)
     ? raw.layovers.slice(0, 10).map((x) => str(x, 4)).filter(Boolean)
     : [];
-  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-  const premiumSegments = Array.isArray(raw.premiumSegments)
-    ? raw.premiumSegments
-        .filter(isRecord)
-        .map((s) => {
-          const m = num(s.multiplier);
-          return m !== null && [1.5, 2, 2.5, 3].includes(m)
-            ? { multiplier: m, baseTfp: num(s.baseTfp) ?? undefined }
-            : null;
-        })
-        .filter(
-          (s): s is { multiplier: number; baseTfp: number | undefined } => s !== null,
-        )
-    : [];
-  if (legs.length === 0 && layovers.length === 0) return null;
+  const num = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+  const premiumSegments = parsePremiumSegments(raw.premiumSegments, 'details.premiumSegments');
+  if (legs.length === 0 && layovers.length === 0 && premiumSegments.length === 0) return null;
   return {
     legs,
     layovers,
@@ -407,7 +477,7 @@ function priceTrip(input: ParsedTripInput, rate: number): { totalCents: number; 
     tafbMinutes: input.tafbMinutes,
     premiumMultiplier: input.premiumMultiplier,
     premiumBaseTfp: input.premiumBaseTfp ?? undefined,
-    premiumSegments: input.premiumSegments as PremiumSegment[] | undefined,
+    premiumSegments: input.premiumSegments as PremiumSegment[],
     aPayTfp: input.aPayTfp,
     intlTfp: input.intlTfp,
     reserveFlownTfp: input.reserveFlownTfp,
@@ -415,8 +485,31 @@ function priceTrip(input: ParsedTripInput, rate: number): { totalCents: number; 
     groundDelayMinutes: input.groundDelayMinutes,
     strandedMinutes: input.strandedMinutes,
     strandedSitReductionTfp: input.strandedSitReductionTfp,
+    reassignment: input.reassignment ?? undefined,
   });
   return { totalCents: Math.round(result.total * 100), lines: result.lines };
+}
+
+/**
+ * Keep leg details and premium segments in one stored details object.
+ * Manual edits preserve the saved legs and only replace/clear segments;
+ * screenshot saves use the new screenshot details when supplied, otherwise
+ * preserve the old legs while still syncing the newly priced segments.
+ */
+function detailsWithSegments(
+  base: TripDetails | null,
+  segments: ParsedTripInput['premiumSegments'],
+): TripDetails | null {
+  if (!base && segments.length === 0) return null;
+  const details: TripDetails = base
+    ? { ...base, legs: [...base.legs], layovers: [...base.layovers] }
+    : { legs: [], layovers: [], dutyMinutes: null, tripDays: null };
+  if (segments.length > 0) details.premiumSegments = segments;
+  else delete details.premiumSegments;
+  if (details.legs.length === 0 && details.layovers.length === 0 && segments.length === 0) {
+    return null;
+  }
+  return details;
 }
 
 async function insertTrip(
@@ -426,6 +519,15 @@ async function insertTrip(
   input: ParsedTripInput,
 ): Promise<TripRecord & { updated: boolean }> {
   const { totalCents, lines } = priceTrip(input, rate);
+  // Re-uploading a trip (e.g. after it completes and delay pay lands)
+  // updates the saved copy instead of duplicating it. Same trip number
+  // on the same start date in the same month = same trip.
+  const existing = await pool.query(
+    'SELECT id, details FROM trips WHERE month_id = $1 AND trip_number = $2 AND trip_date = $3',
+    [monthId, input.tripNumber, input.tripDate],
+  );
+  const existingDetails = (existing.rows[0]?.details ?? null) as TripDetails | null;
+  const details = detailsWithSegments(input.details ?? existingDetails, input.premiumSegments);
   const values = [
     monthId,
     input.tripNumber,
@@ -444,17 +546,12 @@ async function insertTrip(
     input.groundDelayMinutes,
     input.strandedMinutes,
     input.strandedSitReductionTfp,
+    input.reassignment?.actualFlyingTfp ?? null,
+    input.reassignment?.scheduledFlyingTfp ?? null,
     totalCents,
     JSON.stringify(lines),
-    input.details ? JSON.stringify(input.details) : null,
+    details ? JSON.stringify(details) : null,
   ];
-  // Re-uploading a trip (e.g. after it completes and delay pay lands)
-  // updates the saved copy instead of duplicating it. Same trip number
-  // on the same start date in the same month = same trip.
-  const existing = await pool.query(
-    'SELECT id FROM trips WHERE month_id = $1 AND trip_number = $2 AND trip_date = $3',
-    [monthId, input.tripNumber, input.tripDate],
-  );
   if (existing.rows.length > 0) {
     const { rows } = await pool.query(
       `UPDATE trips SET base_tfp = $1, mpr_top_up_tfp = $2, sits = $3,
@@ -463,8 +560,10 @@ async function insertTrip(
          reserve_flown_tfp = $10, block_delay_minutes = $11,
          ground_delay_minutes = $12, stranded_minutes = $13,
          stranded_sit_reduction_tfp = $14,
-         total_cents = $15, lines = $16::jsonb, details = COALESCE($17::jsonb, details), updated_at = now()
-       WHERE id = $18
+         reassignment_actual_tfp = $15, reassignment_scheduled_tfp = $16,
+         manually_edited = false,
+         total_cents = $17, lines = $18::jsonb, details = $19::jsonb, updated_at = now()
+       WHERE id = $20
        RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
       [...values.slice(3), existing.rows[0].id],
     );
@@ -474,8 +573,10 @@ async function insertTrip(
     `INSERT INTO trips (month_id, trip_number, trip_date, base_tfp, mpr_top_up_tfp,
        sits, boardings, tafb_minutes, premium_multiplier, premium_base_tfp,
        a_pay_tfp, intl_tfp, reserve_flown_tfp, block_delay_minutes,
-       ground_delay_minutes, stranded_minutes, stranded_sit_reduction_tfp, total_cents, lines, details)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+       ground_delay_minutes, stranded_minutes, stranded_sit_reduction_tfp,
+       reassignment_actual_tfp, reassignment_scheduled_tfp, manually_edited,
+       total_cents, lines, details)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,false,$20,$21,$22)
      RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
     values,
   );
@@ -840,45 +941,155 @@ export function createApiRouter(): Router {
     '/trips/:id',
     requireAuth,
     wrap(async (req, res) => {
-      const existing = await tripRowForUser(pool, req.user!.id, param(req, 'id'));
-      if (!existing) throw notFound('Trip not found.');
-      const month = await monthForUser(pool, req.user!.id, existing.month_id as string);
-      if (!month) throw notFound('Month not found.');
       const input = parseTripBody(req.body);
-      const { totalCents, lines } = priceTrip(input, Number(month.rate));
-      const { rows } = await pool.query(
-        `UPDATE trips SET trip_number = $2, trip_date = $3, base_tfp = $4,
-           mpr_top_up_tfp = $5, sits = $6, boardings = $7, tafb_minutes = $8,
-           premium_multiplier = $9, premium_base_tfp = $10, a_pay_tfp = $11,
-           intl_tfp = $12, reserve_flown_tfp = $13, block_delay_minutes = $14,
-           ground_delay_minutes = $15, stranded_minutes = $16,
-           stranded_sit_reduction_tfp = $17,
-           total_cents = $18, lines = $19::jsonb, updated_at = now()
-         WHERE id = $1
-         RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
-        [
-          param(req, 'id'),
-          input.tripNumber,
-          input.tripDate,
-          input.baseTfp,
-          input.mprTopUpTfp,
-          input.sits,
-          input.boardings,
-          input.tafbMinutes,
-          input.premiumMultiplier,
-          input.premiumBaseTfp,
-          input.aPayTfp,
-          input.intlTfp,
-          input.reserveFlownTfp,
-          input.blockDelayMinutes,
-          input.groundDelayMinutes,
-          input.strandedMinutes,
-          input.strandedSitReductionTfp,
-          totalCents,
-          JSON.stringify(lines),
-        ],
-      );
-      res.json(toTripRecord(rows[0]));
+      const userId = req.user!.id;
+      const tripId = param(req, 'id');
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const existingResult = await client.query(
+          `SELECT ${TRIP_COLUMNS}, m.bid_month AS current_bid_month,
+                  m.rate AS current_rate, m.net_pct AS current_net_pct
+             FROM trips t
+             JOIN months m ON m.id = t.month_id
+            WHERE t.id = $1 AND m.user_id = $2
+            FOR UPDATE OF t, m`,
+          [tripId, userId],
+        );
+        const existing = existingResult.rows[0] as QueryResultRow | undefined;
+        if (!existing) throw notFound('Trip not found.');
+
+        const targetBidMonth = input.tripDate.slice(0, 7);
+        let targetMonth: QueryResultRow;
+        if (targetBidMonth === existing.current_bid_month) {
+          targetMonth = {
+            id: existing.month_id,
+            bid_month: existing.current_bid_month,
+            rate: existing.current_rate,
+            net_pct: existing.current_net_pct,
+          };
+        } else {
+          const found = await client.query(
+            `SELECT id, bid_month, rate, net_pct FROM months
+              WHERE user_id = $1 AND bid_month = $2
+              FOR UPDATE`,
+            [userId, targetBidMonth],
+          );
+          if (found.rows.length > 0) {
+            targetMonth = found.rows[0];
+          } else {
+            const profileResult = await client.query(
+              `SELECT seniority_step, anniversary_date, custom_rate, net_pct
+                 FROM profiles WHERE user_id = $1`,
+              [userId],
+            );
+            const profile = profileResult.rows[0] as QueryResultRow | undefined;
+            let rate = Number(existing.current_rate);
+            if (profile?.custom_rate !== null && profile?.custom_rate !== undefined) {
+              rate = Number(profile.custom_rate);
+            } else if (profile?.seniority_step !== null && profile?.seniority_step !== undefined) {
+              try {
+                const today = new Date().toISOString().slice(0, 10);
+                const anniversary =
+                  profile.anniversary_date === null || profile.anniversary_date === undefined
+                    ? null
+                    : String(profile.anniversary_date);
+                rate = getStepRate(
+                  stepForDate(Number(profile.seniority_step), anniversary, today, input.tripDate),
+                  input.tripDate,
+                );
+              } catch {
+                // Dates outside the current CBA scale keep the source month rate.
+                rate = Number(existing.current_rate);
+              }
+            }
+            const netPct =
+              profile?.net_pct === null || profile?.net_pct === undefined
+                ? Number(existing.current_net_pct)
+                : Number(profile.net_pct);
+            const inserted = await client.query(
+              `INSERT INTO months (user_id, bid_month, rate, net_pct, updated_at)
+               VALUES ($1,$2,$3,$4, now())
+               ON CONFLICT (user_id, bid_month) DO NOTHING
+               RETURNING id, bid_month, rate, net_pct`,
+              [userId, targetBidMonth, rate, netPct],
+            );
+            if (inserted.rows.length > 0) {
+              targetMonth = inserted.rows[0];
+            } else {
+              const raced = await client.query(
+                `SELECT id, bid_month, rate, net_pct FROM months
+                  WHERE user_id = $1 AND bid_month = $2`,
+                [userId, targetBidMonth],
+              );
+              targetMonth = raced.rows[0];
+            }
+          }
+        }
+
+        const duplicate = await client.query(
+          `SELECT id FROM trips
+            WHERE month_id = $1 AND trip_number = $2 AND trip_date = $3 AND id <> $4
+            LIMIT 1`,
+          [targetMonth.id, input.tripNumber, input.tripDate, tripId],
+        );
+        if (duplicate.rows.length > 0) {
+          throw new ApiError(
+            409,
+            `Trip ${input.tripNumber} on ${input.tripDate} is already saved in ${targetBidMonth}. Change the trip number or date, or edit that saved trip instead.`,
+          );
+        }
+
+        const { totalCents, lines } = priceTrip(input, Number(targetMonth.rate));
+        const existingDetails = (existing.details ?? null) as TripDetails | null;
+        const details = detailsWithSegments(existingDetails, input.premiumSegments);
+        const { rows } = await client.query(
+          `UPDATE trips SET month_id = $2, trip_number = $3, trip_date = $4,
+             base_tfp = $5, mpr_top_up_tfp = $6, sits = $7, boardings = $8,
+             tafb_minutes = $9, premium_multiplier = $10, premium_base_tfp = $11,
+             a_pay_tfp = $12, intl_tfp = $13, reserve_flown_tfp = $14,
+             block_delay_minutes = $15, ground_delay_minutes = $16,
+             stranded_minutes = $17, stranded_sit_reduction_tfp = $18,
+             reassignment_actual_tfp = $19, reassignment_scheduled_tfp = $20,
+             manually_edited = true,
+             total_cents = $21, lines = $22::jsonb, details = $23::jsonb,
+             updated_at = now()
+           WHERE id = $1
+           RETURNING ${TRIP_COLUMNS.replaceAll('t.', '')}`,
+          [
+            tripId,
+            targetMonth.id,
+            input.tripNumber,
+            input.tripDate,
+            input.baseTfp,
+            input.mprTopUpTfp,
+            input.sits,
+            input.boardings,
+            input.tafbMinutes,
+            input.premiumMultiplier,
+            input.premiumBaseTfp,
+            input.aPayTfp,
+            input.intlTfp,
+            input.reserveFlownTfp,
+            input.blockDelayMinutes,
+            input.groundDelayMinutes,
+            input.strandedMinutes,
+            input.strandedSitReductionTfp,
+            input.reassignment?.actualFlyingTfp ?? null,
+            input.reassignment?.scheduledFlyingTfp ?? null,
+            totalCents,
+            JSON.stringify(lines),
+            details ? JSON.stringify(details) : null,
+          ],
+        );
+        await client.query('COMMIT');
+        res.json(toTripRecord(rows[0]));
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
     }),
   );
 
@@ -1163,11 +1374,16 @@ export function createApiRouter(): Router {
             }
             const input = parseTripBody(tripRaw);
             const { rows: existingTrips } = await pool.query(
-              'SELECT id FROM trips WHERE month_id = $1 AND trip_number = $2',
+              'SELECT id, details FROM trips WHERE month_id = $1 AND trip_number = $2',
               [monthId, input.tripNumber],
             );
             if (existingTrips.length > 0) {
               const { totalCents, lines } = priceTrip(input, monthRate);
+              const existingDetails = (existingTrips[0].details ?? null) as TripDetails | null;
+              const details = detailsWithSegments(
+                input.details ?? existingDetails,
+                input.premiumSegments,
+              );
               await pool.query(
                 `UPDATE trips SET trip_date = $2, base_tfp = $3, mpr_top_up_tfp = $4,
                    sits = $5, boardings = $6, tafb_minutes = $7,
@@ -1175,7 +1391,10 @@ export function createApiRouter(): Router {
                    intl_tfp = $11, reserve_flown_tfp = $12, block_delay_minutes = $13,
                    ground_delay_minutes = $14, stranded_minutes = $15,
                    stranded_sit_reduction_tfp = $16,
-                   total_cents = $17, lines = $18, updated_at = now()
+                   reassignment_actual_tfp = $17, reassignment_scheduled_tfp = $18,
+                   manually_edited = false,
+                   total_cents = $19, lines = $20::jsonb, details = $21::jsonb,
+                   updated_at = now()
                  WHERE id = $1`,
                 [
                   existingTrips[0].id,
@@ -1194,8 +1413,11 @@ export function createApiRouter(): Router {
                   input.groundDelayMinutes,
                   input.strandedMinutes,
                   input.strandedSitReductionTfp,
+                  input.reassignment?.actualFlyingTfp ?? null,
+                  input.reassignment?.scheduledFlyingTfp ?? null,
                   totalCents,
                   JSON.stringify(lines),
+                  details ? JSON.stringify(details) : null,
                 ],
               );
             } else {

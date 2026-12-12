@@ -5,16 +5,28 @@
  * open it in Add a Trip.
  */
 import { useEffect, useState } from 'react';
-import { api, bidMonthLabel, fmtCents, fmtDate, type MonthState, type MonthSummary } from '../api';
+import {
+  api,
+  bidMonthLabel,
+  fmtCents,
+  fmtDate,
+  type MonthState,
+  type MonthSummary,
+  type TripRecord,
+} from '../api';
 
 export default function History({
   onOpenMonth,
   fullMonths,
   focusMonth,
+  onEditTrip,
+  onRefresh,
 }: {
   onOpenMonth: (bidMonth: string) => void;
   fullMonths: MonthState[];
   focusMonth: string | null;
+  onEditTrip: (trip: TripRecord, month: MonthState) => void;
+  onRefresh: () => Promise<void>;
 }) {
   const [expanded, setExpanded] = useState<string | null>(focusMonth);
   const [months, setMonths] = useState<MonthSummary[]>([]);
@@ -33,13 +45,21 @@ export default function History({
 
   useEffect(() => {
     void load();
-  }, []);
+    // Reload summaries whenever App state changes (for example after the
+    // saved-trip editor moves or reprices a trip).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullMonths]);
+
+  useEffect(() => {
+    if (focusMonth) setExpanded(focusMonth);
+  }, [focusMonth]);
 
   async function remove(id: string, bidMonth: string) {
     if (!window.confirm(`Delete ${bidMonthLabel(bidMonth)} and all its trips?`)) return;
     setDeleting(id);
     try {
       await api.deleteMonth(id);
+      await onRefresh();
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete that month.');
@@ -69,7 +89,9 @@ export default function History({
 
   return (
     <div>
-      {months.map((m) => (
+      {months.map((m) => {
+        const fullMonth = fullMonths.find((f) => f.bidMonth === m.bidMonth);
+        return (
         <div key={m.id} className="card" style={{ marginBottom: 14 }}>
         <div
           className="trip-row"
@@ -101,7 +123,7 @@ export default function History({
         </div>
         {expanded === m.bidMonth ? (
           <div style={{ padding: '4px 0 14px', borderTop: '2px solid var(--gold)', marginTop: 10 }}>
-            {(fullMonths.find((f) => f.bidMonth === m.bidMonth)?.trips ?? [])
+            {(fullMonth?.trips ?? [])
               .slice()
               .sort((a, b) => a.tripDate.localeCompare(b.tripDate))
               .map((trip) => (
@@ -118,7 +140,12 @@ export default function History({
                 >
                   <span>
                     Trip {trip.tripNumber}
-                    {trip.premiumMultiplier > 1 ? ` · ${trip.premiumMultiplier}x` : ''}
+                    {trip.manuallyEdited ? <span className="edited-badge">Edited</span> : null}
+                    {trip.reassignment
+                      ? ' · 1.5x reassignment'
+                      : trip.premiumMultiplier > 1
+                        ? ` · ${trip.premiumMultiplier}x`
+                        : ''}
                     <span className="small muted"> · {fmtDate(trip.tripDate)}{trip.details && trip.details.layovers.length > 0 ? ` · ${trip.details.layovers.join(', ')}` : ''} · {Math.round((trip.baseTfp + trip.sits + trip.boardings * 0.5) * 10) / 10} TFP</span>
                     {trip.details && trip.details.legs.length > 0 ? (
                       <span className="small muted" style={{ display: 'block', marginTop: 2 }}>
@@ -132,7 +159,21 @@ export default function History({
                       </span>
                     ) : null}
                   </span>
-                  <strong style={{ whiteSpace: 'nowrap' }}>{fmtCents(trip.totalCents)} {openTrip === trip.id ? '▾' : '›'}</strong>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
+                    <strong>{fmtCents(trip.totalCents)} {openTrip === trip.id ? '▾' : '›'}</strong>
+                    {fullMonth ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-small"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditTrip(trip, fullMonth);
+                        }}
+                      >
+                        Edit
+                      </button>
+                    ) : null}
+                  </span>
                 </div>
                 {openTrip === trip.id ? (
                   <div style={{ padding: '0 0 12px' }}>
@@ -154,7 +195,8 @@ export default function History({
           </div>
         ) : null}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

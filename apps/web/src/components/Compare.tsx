@@ -177,6 +177,17 @@ export default function Compare({
   async function addToMonth(c: Candidate) {
     const bidMonth = c.trip.tripDate.slice(0, 7);
     const existing = months.find((m) => m.bidMonth === bidMonth);
+    const matching = existing?.trips.find(
+      (t) => t.tripNumber === c.trip.tripNumber && t.tripDate === c.trip.tripDate,
+    );
+    if (
+      matching?.manuallyEdited &&
+      !window.confirm(
+        `Trip ${matching.tripNumber} was manually edited. Adding this screenshot will replace those edits with the screenshot figures. Continue?`,
+      )
+    ) {
+      return;
+    }
     const month = existing ?? (await api.ensureMonth(bidMonth, c.rate, profile.netPct));
     const saved = await api.addTrip(month.id, { ...c.trip, details: detailsFromParsed(c.trip) });
     setCandidates((prev) =>

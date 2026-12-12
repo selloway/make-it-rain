@@ -13,7 +13,18 @@ import CurrentMonth from './components/CurrentMonth';
 import Dashboard from './components/Dashboard';
 import History from './components/History';
 import PaystubTab from './components/PaystubTab';
-import { api, bidMonthOf, getToken, type AdminStats, type MonthState, type Profile, type TripInput } from './api';
+import SavedTripEditor from './components/SavedTripEditor';
+import {
+  api,
+  bidMonthLabel,
+  bidMonthOf,
+  getToken,
+  type AdminStats,
+  type MonthState,
+  type Profile,
+  type TripInput,
+  type TripRecord,
+} from './api';
 
 type Tab = 'dashboard' | 'current' | 'compare' | 'history' | 'paystub';
 
@@ -38,6 +49,8 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [adminStats, setAdminStats] = useState<AdminStats | null>(null);
   const [adminError, setAdminError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ trip: TripRecord; month: MonthState } | null>(null);
+  const [editorNote, setEditorNote] = useState<string | null>(null);
   const contractKeyRef = useRef('');
 
   useEffect(() => {
@@ -103,7 +116,25 @@ export default function App() {
     setUsername(null);
     setMonths([]);
     setProfile(DEFAULT_PROFILE);
+    setEditing(null);
+    setEditorNote(null);
     setTab('dashboard');
+  }
+
+  function handleEditTrip(trip: TripRecord, month: MonthState) {
+    setEditorNote(null);
+    setEditing({ trip, month });
+  }
+
+  async function handleEditorSaved(saved: TripRecord) {
+    const targetBidMonth = saved.tripDate.slice(0, 7);
+    await refresh();
+    setBidMonth(targetBidMonth);
+    setHistoryFocus(targetBidMonth);
+    setEditing(null);
+    setEditorNote(
+      `Trip ${saved.tripNumber} updated in ${bidMonthLabel(targetBidMonth)}.`,
+    );
   }
 
   if (checking) {
@@ -174,6 +205,11 @@ export default function App() {
           <p>{loadError}</p>
         </div>
       ) : null}
+      {editorNote ? (
+        <div className="notice notice-info" role="status">
+          <p>{editorNote}</p>
+        </div>
+      ) : null}
 
       <nav className="tabs" aria-label="Sections">
         <button className={`tab${tab === 'dashboard' ? ' active' : ''}`} onClick={() => setTab('dashboard')}>
@@ -204,6 +240,7 @@ export default function App() {
             setHistoryFocus(m);
             setTab('history');
           }}
+          onEditTrip={handleEditTrip}
         />
       ) : null}
       {tab === 'current' ? (
@@ -215,6 +252,7 @@ export default function App() {
           onProfileChange={setProfile}
           onRefresh={refresh}
           onTripLoaded={handleTripLoaded}
+          onEditTrip={handleEditTrip}
         />
       ) : null}
       {tab === 'compare' ? (
@@ -224,6 +262,8 @@ export default function App() {
         <History
           fullMonths={months}
           focusMonth={historyFocus}
+          onEditTrip={handleEditTrip}
+          onRefresh={refresh}
           onOpenMonth={(m) => {
             setBidMonth(m);
             setTab('current');
@@ -237,6 +277,16 @@ export default function App() {
           bidMonth={bidMonth}
           onProfileChange={setProfile}
           onRefresh={refresh}
+        />
+      ) : null}
+      {editing ? (
+        <SavedTripEditor
+          trip={editing.trip}
+          sourceMonth={editing.month}
+          months={months}
+          profile={profile}
+          onCancel={() => setEditing(null)}
+          onSaved={handleEditorSaved}
         />
       ) : null}
     </div>

@@ -56,6 +56,8 @@ export interface TripRecord {
   groundDelayMinutes: number;
   strandedMinutes: number;
   strandedSitReductionTfp: number;
+  reassignment: { actualFlyingTfp: number; scheduledFlyingTfp: number } | null;
+  manuallyEdited: boolean;
   totalCents: number;
   lines: PayLine[];
   details?: TripDetails | null;

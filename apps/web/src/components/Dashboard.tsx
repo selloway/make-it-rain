@@ -6,7 +6,7 @@
  * delay totals, and year-to-date across saved months.
  */
 import { useMemo } from 'react';
-import { fmtCents, fmtDate, type MonthState } from '../api';
+import { fmtCents, fmtDate, type MonthState, type TripRecord } from '../api';
 
 function monthLabel(bidMonth: string): string {
   const [y, m] = bidMonth.split('-').map(Number);
@@ -36,12 +36,14 @@ export default function Dashboard({
   onBidMonthChange,
   onAddTrip,
   onOpenHistory,
+  onEditTrip,
 }: {
   months: MonthState[];
   bidMonth: string;
   onBidMonthChange: (m: string) => void;
   onAddTrip: () => void;
   onOpenHistory: (m: string) => void;
+  onEditTrip: (trip: TripRecord, month: MonthState) => void;
 }) {
   const month = months.find((m) => m.bidMonth === bidMonth);
   const t = totals(month);
@@ -159,10 +161,27 @@ export default function Dashboard({
               >
                 <span>
                   Trip {trip.tripNumber}
-                  {trip.premiumMultiplier > 1 ? ` · ${trip.premiumMultiplier}x` : ''}
+                  {trip.manuallyEdited ? <span className="edited-badge">Edited</span> : null}
+                  {trip.reassignment
+                    ? ' · 1.5x reassignment'
+                    : trip.premiumMultiplier > 1
+                      ? ` · ${trip.premiumMultiplier}x`
+                      : ''}
                   <span className="small muted"> · {fmtDate(trip.tripDate)} · {Math.round((trip.baseTfp + trip.sits + trip.boardings * 0.5) * 10) / 10} TFP</span>
                 </span>
-                <strong>{fmtCents(trip.totalCents)}</strong>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <strong>{fmtCents(trip.totalCents)}</strong>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEditTrip(trip, month);
+                    }}
+                  >
+                    Edit
+                  </button>
+                </span>
               </div>
             ))}
           {month.credits.length > 0 ? (
